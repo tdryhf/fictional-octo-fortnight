@@ -94,8 +94,8 @@ export default class Thanks extends Section {
     this.title = mkPlane(big, 3.1, 1); this.titleR = mkPlane(big, 3.1, -1);
     // the words hide the lanterns behind them: a depth-only copy that writes where the glyphs are solid
     this.titleD = mkPlane(big, 3.1, 1, true);
-    this.by = mkPlane(small, 0.26, 1);
-    this.titleY = 3.9; this.byY = 2.25;
+    this.by = mkPlane(small, 0.62, 1);
+    this.titleY = 3.9; this.byY = 2.0;
     this.title.position.set(0, this.titleY, TITLE_Z); this.titleD.position.copy(this.title.position);
     this.titleR.position.set(0, -this.titleY, TITLE_Z); this.titleR.scale.y = -1;
     this.by.position.set(0, this.byY, TITLE_Z + 0.01);

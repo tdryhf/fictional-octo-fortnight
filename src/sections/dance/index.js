@@ -127,7 +127,7 @@ export default class Dance extends Section {
   setStep(i, instant = false) {
     this.step = i;
     this.target.era = i;
-    this.target.ballY = i >= 1 ? 3.75 : 11;
+    this.target.ballY = i >= 1 ? 3.3 : 11;
     this.target.spotAmt = i >= 1 ? 1 : 0;
     if (instant) {
       this.entry = 99;
