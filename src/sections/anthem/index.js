@@ -30,15 +30,17 @@ export default class Anthem extends Section {
     this.aspect = ctx.size.aspect;
     this.camera = new THREE.OrthographicCamera(-this.aspect, this.aspect, 1, -1, -10, 10);
 
-    // a deep, warm-dark backdrop with a soft pool of light behind the flag
-    this.bgU = { uAspect: { value: this.aspect }, uCy: { value: FLAG.cy * 2 }, uAmt: { value: 1 } };
+    // a deep, warm-dark backdrop with a soft pool of light behind the flag. Seam 8: it starts as the
+    // thank you sky's deep navy (about #060713) and warms over the first two seconds, as the spokes form
+    this.bgU = { uAspect: { value: this.aspect }, uCy: { value: FLAG.cy * 2 }, uAmt: { value: 1 }, uWarm: { value: 1 } };
     const bg = screenQuad(new THREE.ShaderMaterial({
       uniforms: this.bgU, depthWrite: false, depthTest: false,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `uniform float uAspect, uCy, uAmt; varying vec2 vUv;
+      fragmentShader: `uniform float uAspect, uCy, uAmt, uWarm; varying vec2 vUv;
         void main(){ vec2 p = (vUv - 0.5) * 2.0; p.x *= uAspect; p.y -= uCy;
           float d = length(p * vec2(0.62, 1.0));
-          vec3 c = vec3(0.0075, 0.0062, 0.0055) + vec3(0.03, 0.024, 0.02) * exp(-d*d*1.6) * uAmt;
+          vec3 navy = vec3(0.0019, 0.0022, 0.0068);
+          vec3 c = mix(navy, vec3(0.0075, 0.0062, 0.0055), uWarm) + vec3(0.03, 0.024, 0.02) * exp(-d*d*1.6) * uAmt * uWarm;
           gl_FragColor = vec4(c, 1.0); }`,
     }));
     bg.renderOrder = -10;
@@ -111,6 +113,7 @@ export default class Anthem extends Section {
     }
     // 0.2–2.1  the lantern points stretch into spokes; 1.0–2.5 the rim sweeps in; the hub opens
     G.uGrow.value = ease.glide(invLerp(0.2, 2.1, e));
+    this.bgU.uWarm.value = this.hasFrom ? ease.glide(invLerp(0.3, 2.2, e)) : 1;
     G.uRim.value = ease.glide(invLerp(1.0, 2.5, e));
     G.uHub.value = ease.land(invLerp(1.5, 2.4, e));
     G.uTime.value = t;
