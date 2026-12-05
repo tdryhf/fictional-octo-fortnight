@@ -263,12 +263,12 @@ function buildAtlas(labels) {
       }
       lines = best.l;
     }
-    let size = lines.length === 1 ? 84 : 62;
+    let size = lines.length === 1 ? 92 : 66;
     g.font = `400 ${size}px "Anton"`;
     const widest = Math.max(...lines.map((l) => g.measureText(l).width));
-    if (widest > 430) { size = Math.floor(size * 430 / widest); g.font = `400 ${size}px "Anton"`; }
+    if (widest > 450) { size = Math.floor(size * 450 / widest); g.font = `400 ${size}px "Anton"`; }
     if ('letterSpacing' in g) g.letterSpacing = '2px';
-    const cy = lines.length === 1 ? 116 : 114, lh = size * 1.02;
+    const cy = lines.length === 1 ? 117 : 120, lh = size * 1.0;
     lines.forEach((l, k) => drawLine(g, l, CWd / 2, cy + (k - (lines.length - 1) / 2) * lh, size));
     g.restore();
   });
@@ -324,7 +324,7 @@ export default class Roleplay extends Section {
     this.steps = 3;
     this.post = { toneMap: 0, bloom: 0, bloomThreshold: 0.8, bloomRadius: 0.6, vignette: 0, grain: 0.03 };
     this.camera.fov = FOV; this.camera.near = 0.1; this.camera.far = 200; this.camera.updateProjectionMatrix();
-    this.sfx = new Sfx(ctx.audio, 'roleplay', 0.6);
+    this.sfx = new Sfx(ctx.audio, 'roleplay', 2.9);   // level-matched to the show (about -22 dB RMS)
     this.stepT = 0; this.lastT = 0; this.hold = -1; this.mode = 'shatter'; this.leaving = false; this.leaveT0 = 0;
     this.angle = 0; this.omega = 0; this.titleFit = 1; this.Hv = 6; this.Wv = 10; this.RV = 2;
     // scratch, so a frame allocates nothing
@@ -533,7 +533,10 @@ export default class Roleplay extends Section {
     // clicked before the step has finished? let it finish first, then start the next one
     this.hold = -1;
     if (!instant && !this.isShot() && i === prevStep + 1 && prevT >= 0 && prevT < this.settle(prevStep)) {
-      this.stepT = this.time + (this.settle(prevStep) - prevT); this.hold = prevStep; this.lastT = prevT;
+      // ...but fast: the rest of it plays sped up, so a click always lands within a second
+      const rest = this.settle(prevStep) - prevT;
+      this.holdDur = Math.min(rest, 0.9); this.holdA = prevT;
+      this.stepT = this.time + this.holdDur; this.hold = prevStep; this.lastT = prevT;
     }
   }
 
@@ -579,7 +582,7 @@ export default class Roleplay extends Section {
   update(t, dt) {
     let s = this.step, T = t - this.stepT;
     if (this.hold >= 0) {
-      if (T < 0) { s = this.hold; T += this.settle(s); } else { this.hold = -1; this.lastT = -1; }
+      if (T < 0) { s = this.hold; T = this.holdA + (this.settle(s) - this.holdA) * (1 + T / this.holdDur); } else { this.hold = -1; this.lastT = -1; }
     }
     const U = this.labelMat.uniforms;
     const L = this.leaving ? t - this.leaveT0 : -1;

@@ -85,7 +85,11 @@ void main(){
   vec2 uv = vUv;
   float g = vGen;
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
+#ifdef COPY
+  float fib = vnoise(uv*vec2(38.0, 27.0) + vSeed*13.0);   // one octave: the copy field fills the screen on weak GPUs
+#else
   float fib = fbm(uv*vec2(38.0, 27.0) + vSeed*13.0);
+#endif
   float fib2 = vnoise(uv*vec2(420.0, 300.0));
   vec3 paper = mix(uPaperGrey, uPaper, uWarm) * (0.955 + 0.06*fib + 0.02*fib2);
   vec3 col = paper;
@@ -251,7 +255,7 @@ function buildInk(content) {
 function creditTexture(author) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.letterSpacing = '14px'; g.font = '400 62px "Space Mono"';
+  g.letterSpacing = '10px'; g.font = '700 94px "Space Mono"';   // >= 3.2 vh on a projector
   g.fillText('— ' + author.toUpperCase(), 512, 66);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
   return t;
@@ -275,7 +279,7 @@ export default class Thought extends Section {
     this.post = { toneMap: 0, bloom: 0, bloomThreshold: 0.85, bloomRadius: 0.6, vignette: 0, grain: 0.03 };
     this.camera.fov = FOV; this.camera.near = 0.1; this.camera.far = 400; this.camera.updateProjectionMatrix();
     this.stepT = 0; this.lastT = 0; this.hold = -1; this.entryTex = false; this.D0 = 6; this.shake = 0;
-    this.sfx = new Sfx(ctx.audio, 'totd', 0.6);
+    this.sfx = new Sfx(ctx.audio, 'totd', 3.2);   // about -22 dB RMS after the show limiter, like the other sections
     // scratch objects, so a frame allocates nothing
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._q3 = new THREE.Quaternion();
     this._p = new THREE.Vector3(); this._e = new THREE.Euler(); this._cam = new THREE.Vector3();
@@ -337,7 +341,7 @@ export default class Thought extends Section {
       uniforms: { tText: { value: creditTexture(this.ctx.content.thought.author) }, uReveal: { value: 0 }, uInk: { value: lin('#5a4024') } } });
     const cw = SW * 0.5;
     this.credit = new THREE.Mesh(new THREE.PlaneGeometry(cw, cw / 8), this.creditMat);
-    this.credit.position.set(0, -SH * 0.5 + SH * 0.215, 0.025);
+    this.credit.position.set(0, -SH * 0.5 + SH * 0.27, 0.025);   // clear above the stamp
     this.sheet.add(this.credit);
     // the copier lamp
     this.barMat = new THREE.ShaderMaterial({ vertexShader: MESH_VS, fragmentShader: BAR_FS, transparent: true, depthWrite: false,
@@ -414,7 +418,10 @@ export default class Thought extends Section {
     // clicked before the step has finished? let it finish first, then start the next one
     this.hold = -1;
     if (!instant && !this.isShot() && i === prevStep + 1 && prevT >= 0 && prevT < this.settle(prevStep)) {
-      this.stepT = this.time + (this.settle(prevStep) - prevT); this.hold = prevStep; this.lastT = prevT;
+      // ...but fast: the rest of it plays sped up, so a click always lands within a second
+      const rest = this.settle(prevStep) - prevT;
+      this.holdDur = Math.min(rest, 0.9); this.holdA = prevT;
+      this.stepT = this.time + this.holdDur; this.hold = prevStep; this.lastT = prevT;
     }
   }
 
@@ -461,7 +468,7 @@ export default class Thought extends Section {
   update(t) {
     let T = t - this.stepT, s = this.step;
     if (this.hold >= 0) {
-      if (T < 0) { s = this.hold; T += this.settle(s); } else { this.hold = -1; this.lastT = -1; }
+      if (T < 0) { s = this.hold; T = this.holdA + (this.settle(s) - this.holdA) * (1 + T / this.holdDur); } else { this.hold = -1; this.lastT = -1; }
     }
     const P = this.paperMat.uniforms, C = this.copyMat.uniforms;
     P.uTime.value = t; C.uTime.value = t;
@@ -540,7 +547,7 @@ export default class Thought extends Section {
       look.copy(OVER_LOOK).lerp(ZERO, back);
       // the first sentence lifts and shrinks; the second one lands
       const lx = ease.glide(seg(T, 3.9, 4.8));
-      lineXf = lerp(1, 0.56, lx); lineLift = lerp(0, 0.272, lx);
+      lineXf = lerp(1, 0.78, lx); lineLift = lerp(0, 0.272, lx);   // stays >= 3.2 vh on the final card
       finalR = 1.3 * seg(T, 4.85, 5.0);
       jolt = T > 4.85 ? Math.exp(-(T - 4.85) * 8) : 0;
       this.shake = T > 4.85 ? Math.exp(-(T - 4.85) * 7) * 0.035 : 0;
