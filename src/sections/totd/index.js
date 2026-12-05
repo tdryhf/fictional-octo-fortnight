@@ -507,7 +507,7 @@ export default class Thought extends Section {
       jolt = T > 3.25 ? Math.exp(-(T - 3.25) * 9) : 0;
       cam.z = lerp(this.D0, this.D0 * 0.95, ease.glide(seg(T, 0, 4)));
       if (this.hit(T, 0.85)) { this.sfx.paper(0, 0.07, 1.8); }
-      if (this.hit(T, 3.25)) { this.sfx.thump(0, 0.45); }
+      if (this.hit(T, 3.25)) { this.sfx.thump(0, 0.27); }
     } else if (s === 2) {
       cam.z = this.D0 * 0.95;
       // the copier lamp: solo passes, then a fast strobe while the flood pours out
@@ -556,7 +556,7 @@ export default class Thought extends Section {
       if (op >= 1) drifting = true;
       if (this.hit(T, 1.95)) { this.sfx.hum(0, 1.4, 0.04); this.sfx.bell(0.1, 440, 0.05); }
       if (this.hit(T, 2.4)) { this.sfx.whoosh(0, 1.5, 0.07); }
-      if (this.hit(T, 4.85)) { this.sfx.thump(0, 0.6); this.sfx.swell(0.05, 0.075, 5, 220); }
+      if (this.hit(T, 4.85)) { this.sfx.thump(0, 0.34); this.sfx.swell(0.05, 0.075, 5, 220); }
       if (this.hit(T, 5.5)) { this.sfx.paper(0, 0.04, 0.9); }
     }
 

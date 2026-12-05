@@ -48,8 +48,9 @@ export class Sfx {
 
   // ---- named sounds -------------------------------------------------------------------------
   thump(at = 0, gain = 0.5) {   // a soft, heavy landing (rubber stamp, the final line)
-    this.tone({ at, f: 120, f2: 48, a: 0.004, d: 0.32, gain });
-    this.noise({ at, a: 0.002, d: 0.06, gain: gain * 0.35, type: 'lowpass', f: 900 });
+    // 12 ms attack: slower than the show limiter's 3 ms, so it catches the hit instead of letting it click
+    this.tone({ at, f: 120, f2: 48, a: 0.012, d: 0.32, gain });
+    this.noise({ at, a: 0.006, d: 0.06, gain: gain * 0.35, type: 'lowpass', f: 900 });
   }
   paper(at = 0, gain = 0.12, len = 0.18) { // a sheet sliding / flicking
     this.noise({ at, a: 0.02, d: len, gain, type: 'bandpass', f: 2600, f2: 1400, q: 0.8 });
