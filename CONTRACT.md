@@ -17,7 +17,8 @@ Ask for any shared change (core/, main.js, content.js, styles.css, media registr
   B blackout, 1–9 jump to section, H hud, Q toggles pixel ratio.
 - Jump straight to your section: `/?s=band&step=2&t=3` (`t` = simulate seconds).
 - Screenshots: `node tools/shot.mjs <section> <step> <seconds> [out.png] [WxH]` (dev server running). Use them to check
-  every step; post stills in your thread.
+  every step; post stills in your thread. Needs a headless Chromium: set `CHROME=<path>`. If your container has none,
+  `npm i --no-save @sparticuz/chromium` and use `CHROME=$(node -e "require('@sparticuz/chromium').executablePath().then(console.log)")`.
 
 ## Folders you own
 | Task | Folder(s) | Branch |
@@ -42,15 +43,16 @@ Each folder's `index.js` default-exports a class extending `Section` (`src/core/
 - `exit()` pause your media, fade your bus, stop loops.
 - DOM text: put it in `this.el` (your own overlay layer). WebGL text: `textTexture()` / `sampleText()` in `core/util.js`.
 - Audio: always `this.ctx.audio.bus('<id>')`, never `ac.destination`. Videos: `this.ctx.media.play(name)`.
-- Tweens: `this.ctx.anim(seconds, p => …, ease.silk)` (ticked by the show, so screenshots are deterministic). Use `ease` from `core/util.js`.
+- Tweens: `this.ctx.anim(seconds, p => …, ease.silk)` (ticked by the show, so screenshots are deterministic). Use `ease` from `core/util.js`. No GSAP: its own clock would break deterministic screenshots.
+- Several sections in one task may share code: put it in one of your folders and import it from the other.
 
 ## Seams (the incoming section owns the seam unless noted)
 Every transition carries one element from the slide before into the next, like a plane window that opens into the sky.
 1. **Title → Film** (task 1): the paper strip "PAST VS FUTURE…" tears open into a window playing the film, which grows to full screen. The strip sits at uv x 0.25–0.75, y 0.15–0.24 (from bottom) of the title video.
 2. **Film → Prayer** (task 1): the film's last frame (grey smoke) parts like cloud around a rising sun: the orbital sunrise.
-3. **Prayer → Thought** (task 1 leaves, task 2 enters): prayer's `leave()` ends on the sun flaring to a full-screen warm white. Thought's `enter()` cools that white into paper and into its first beat.
-4. **Thought → Roleplay** (task 2): the last frame shatters into tiles; each tile flips into a paper stereotype label (`content.roleplay.labels`).
-5. **Roleplay → Band** (task 2 leaves, task 3 enters): roleplay's `leave()` ends with the label tiles folded into a **black vinyl record, face-on, centred, diameter 70 % of screen height, bronze centre label reading CLASS 8I**, spinning. Band's `enter()` starts on that record and dives through its centre hole into the walkthrough.
+3. **Prayer → Thought** (task 1 leaves, task 2 enters): prayer's `leave()` ends with the sunrise drawn in to **one warm dawn glow (`#ffd59a` core) on near-black, centred, about 25 % of screen height**. Thought's `enter()` catches that light on its first sheet of paper.
+4. **Thought → Roleplay** (task 2): its own choice (page folds into a paper theatre; stereotype labels on marionette strings that get cut).
+5. **Roleplay → Band** (task 2 leaves, task 3 enters): roleplay's `leave()` ends on **one warm-gold vibrating string (`#e9c48a`), horizontal, centred (y = 50 %), full width, on near-black**. Band's `enter()` plucks it: it is a guitar string, and the camera pulls back from it into the walkthrough.
 6. **Band → Dance** (task 3 leaves, task 4 enters): band's `leave()` dives into the kick drum until its **cream drumhead with a thin bronze ring fills the screen, centred, seen square-on**. Dance's `enter()` turns that drumhead into the dance floor seen from above, and pulls up.
 7. **Dance → Thank you** (task 4): the mirror ball's light spots lift off and become rising sky lanterns.
 8. **Thank you → Anthem** (task 4): the lanterns gather into the 24 spokes of the Ashoka Chakra; the tricolour unfurls behind it.
