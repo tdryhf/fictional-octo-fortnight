@@ -16,7 +16,7 @@ export class ShowAudio {
       const x = (i / (N - 1)) * 2 - 1, a = Math.abs(x);
       c[i] = Math.sign(x) * (a <= K ? a : K + H * Math.tanh((a - K) / H));
     }
-    this.clip.curve = c; this.clip.oversample = '2x';
+    this.clip.curve = c; this.clip.oversample = 'none';   // '2x' rings past the ceiling in Chrome
     this.master.connect(this.limiter).connect(this.clip).connect(this.ac.destination);
     this.master.gain.value = 0.9;
     this.buses = new Map();
