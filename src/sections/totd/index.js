@@ -136,8 +136,9 @@ void main(){
   light += uSpotCol*uSpotI*max(dot(N, L/d), 0.0)/(1.0 + 0.04*d*d);
   float bx = (uv.x - uBarX)*7.0; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);
   col *= light*uLight*vLit;
+  col *= mix(vec3(1.0), DAWN*1.35, clamp(uFlare*4.0, 0.0, 1.0)*0.6);   // dawn-warm while the glow spreads
   // soft shoulder: lamps never clip the paper to flat white, so the words stay readable
-  col = mix(col, 0.8 + 0.2*(1.0 - exp(-(col - 0.8)*5.0)), step(0.8, col));
+  col = mix(col, 0.8 + 0.12*(1.0 - exp(-(col - 0.8)*8.0)), step(0.8, col));
   // the prayer's dawn glow, caught on the sheet and spread across it
   vec2 dq = vClip.xy/vClip.w*0.5; dq.x *= uAspect;
   col += DAWN*uFlare*exp(-dot(dq, dq)/(2.0*uDawnS*uDawnS));
@@ -476,7 +477,7 @@ export default class Thought extends Section {
       const spread = smoother(seg(T, 0.35, 2.3));
       dawnS = lerp(0.058, 0.45, spread);
       flare = Math.pow(0.058 / dawnS, 1.1) * (1 - smooth(seg(T, 1.6, 2.8)));
-      light = lerp(0.015, 1, smooth(seg(T, 0.45, 2.5)));
+      light = lerp(0.002, 1, smooth(seg(T, 0.45, 2.5)));
       const dolly = ease.glide(seg(T, 0, 3.0));
       cam.z = lerp(this.D0 * 0.28, this.D0, dolly);
       sheetQ.setFromEuler(this._e.set(lerp(-0.16, 0, dolly), lerp(0.22, 0, dolly), lerp(0.05, 0, dolly)));
@@ -566,7 +567,7 @@ export default class Thought extends Section {
     P.uReveal.value.set(titleR, lineR, finalR, stampR);
     P.uTitleGone.value = titleGone; P.uLineXf.value.set(lineXf, lineLift);
     P.uWarm.value = warm; P.uLight.value = light; P.uFlare.value = flare; P.uDawnS.value = dawnS; P.uFlutter.value = flutter;
-    P.uBarX.value = barX; P.uBarI.value = barI * 0.35;
+    P.uBarX.value = barX; P.uBarI.value = barI * 0.12;
     P.uSpotI.value = spotI; P.uSpotPos.value.set(sheetP.x - 1.5, sheetP.y + 5, sheetP.z + 4);
     // while it lies among the copies the original takes the field's cold light
     P.uKeyDir.value.set(-0.35, 0.45, 1).lerp(C.uKeyDir.value, fieldMix);
