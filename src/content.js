@@ -43,6 +43,8 @@ export const content = {
       { role: 'Drums', name: 'Meher Arora', instrument: 'drums' },
     ],
     tagline: 'Every instrument, every role, open to everyone',
+    myths: { guitar: 'Rock is for boys', keys: 'Music is just a hobby', mic: "Boys don't sing", drums: "Girls don't drum" },
+    stamp: 'Stay in your lane',
   },
 
   dance: {
