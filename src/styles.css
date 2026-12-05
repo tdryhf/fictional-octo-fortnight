@@ -52,3 +52,6 @@ body.ready #start { opacity: 1; pointer-events: auto; }
 .start-bar i { display: block; height: 100%; width: 0; background: var(--bronze); transition: width .3s; }
 .start-hint { font: 300 14px var(--sans); color: var(--mute); }
 .start-hint b { color: var(--paper); font-weight: 500; }
+
+/* GitHub commit this page was built from: bottom-right of the start screen, barely there. */
+.build-tag { position: absolute; right: 18px; bottom: 14px; font: 400 11px var(--mono, ui-monospace, monospace); letter-spacing: .04em; color: var(--mute); opacity: .45; pointer-events: none; user-select: text; }
