@@ -20,7 +20,7 @@ const SW = 4, SH = 4 / Math.SQRT2;                   // the sheet: A-series land
 const CW = 2048, CH = Math.round(2048 / Math.SQRT2); // its ink canvas
 const COLS = 25, ROWS = 16, PITCH_X = 4.55, PITCH_Z = 3.4, FIELD_Y = -3.2;
 const N_COPIES = COLS * ROWS - 1;                     // one slot is kept for the original
-const ORIG_SLOT = { c: 0, r: 1 };
+const ORIG_SLOT = { c: 0, r: 4 };            // far enough in to be lost, still in the middle of the shot
 const N_SOLO = 8;                                     // copies made one at a time before the flood
 const FOV = 35;
 const OVER_POS = new THREE.Vector3(0, 11.5, 17.5);    // the camera's look over the field
@@ -133,7 +133,7 @@ void main(){
   light += uSpotCol*uSpotI*max(dot(N, L/d), 0.0)/(1.0 + 0.04*d*d);
   float bx = (uv.x - uBarX)*7.0; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);
   col *= light*uLight*vLit;
-  col = mix(col, vec3(1.0, 0.95, 0.86)*1.6, uFlare);
+  col = mix(col, vec3(1.0, 0.9, 0.74)*1.3, uFlare);
   float fd = length(vW - uCam);
   col = mix(col, uFog, 1.0 - exp(-pow(fd*uFogD, 2.0)));
   gl_FragColor = vec4(col, 1.0);
@@ -146,7 +146,7 @@ void main(){
   vec2 q = vUv - uGlowPos; q.x *= uAspect;
   vec3 c = mix(uBg, uBgTop, smoothstep(0.0, 1.0, vUv.y));
   c += uGlowCol*uGlow*exp(-dot(q, q)*2.2);
-  c = mix(c, vec3(1.0, 0.95, 0.86)*1.6, uFlare);
+  c = mix(c, vec3(1.0, 0.9, 0.74)*1.3, uFlare);
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -216,7 +216,7 @@ function buildInk(content) {
   fitFont(F.g, line2, '900 #px "Playfair Display"', 1760, 236);
   F.g.fillText(line2, CW / 2, 770);
 
-  S.g.save(); S.g.translate(1590, 1215); S.g.rotate(-0.13);
+  S.g.save(); S.g.translate(1660, 1240); S.g.rotate(-0.14); S.g.scale(1.28, 1.28);   // big enough to read from the back
   S.g.letterSpacing = '16px'; S.g.font = '700 66px "Space Mono"';
   const sw = S.g.measureText('ORIGINAL').width + 70;
   S.g.lineWidth = 9; S.g.strokeRect(-sw / 2, -62, sw, 124);
@@ -224,7 +224,7 @@ function buildInk(content) {
   S.g.fillText('ORIGINAL', 8, 4);
   S.g.restore();
   const r = rng(91); S.g.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 900; i++) { S.g.globalAlpha = 0.3 + r() * 0.7; S.g.beginPath(); S.g.arc(1300 + r() * 600, 1100 + r() * 240, 0.8 + r() * 3.2, 0, 7); S.g.fill(); }
+  for (let i = 0; i < 1200; i++) { S.g.globalAlpha = 0.3 + r() * 0.7; S.g.beginPath(); S.g.arc(1300 + r() * 720, 1100 + r() * 290, 0.8 + r() * 3.6, 0, 7); S.g.fill(); }
 
   const dT = T.g.getImageData(0, 0, CW, CH).data, dL = L.g.getImageData(0, 0, CW, CH).data;
   const dF = F.g.getImageData(0, 0, CW, CH).data, dS = S.g.getImageData(0, 0, CW, CH).data;
@@ -339,7 +339,7 @@ export default class Thought extends Section {
     this.copyMat = new THREE.ShaderMaterial({ vertexShader: PAPER_VS, fragmentShader: PAPER_FS, uniforms: uniforms(), defines: { COPY: '' }, side: THREE.DoubleSide });
     const cu = this.copyMat.uniforms;
     cu.uWarm.value = 0; cu.uKeyDir.value.set(0.1, 1, 0.35); cu.uKeyCol.value.set(0.62, 0.63, 0.66); cu.uAmb.value.set(0.14, 0.14, 0.15);
-    cu.uFogD.value = 0.022;
+    cu.uFogD.value = 0.03;
     const geo = new THREE.PlaneGeometry(SW, SH, 6, 4);
     this.aGen = new Float32Array(N_COPIES); this.aSeed = new Float32Array(N_COPIES); this.aLit = new Float32Array(N_COPIES).fill(1);
     geo.setAttribute('aGen', new THREE.InstancedBufferAttribute(this.aGen, 1));
@@ -353,14 +353,14 @@ export default class Thought extends Section {
 
     // slots: the original keeps one near the middle; copies fill outwards from it
     const r = rng(23);
-    const slot = (c, rr) => new THREE.Vector3(c * PITCH_X + (r() - 0.5) * 0.35, FIELD_Y + r() * 0.03, 1.2 - rr * PITCH_Z + (r() - 0.5) * 0.3);
+    const slot = (c, rr) => new THREE.Vector3(c * PITCH_X + (r() - 0.5) * 0.9, FIELD_Y + r() * 0.14, 1.2 - rr * PITCH_Z + (r() - 0.5) * 0.8);
     this.origSlot = slot(ORIG_SLOT.c, ORIG_SLOT.r); this.origSlot.y += 0.02;
     this.origSlotQ = new THREE.Quaternion().setFromAxisAngle(AXIS_Y, 0.05).multiply(this.qFlat);
     const slots = [];
     for (let rr = 0; rr < ROWS; rr++) for (let c = -(COLS - 1) / 2; c <= (COLS - 1) / 2; c++) {
       if (c === ORIG_SLOT.c && rr === ORIG_SLOT.r) continue;
       const p = slot(c, rr);
-      slots.push({ p, row: rr, d: Math.hypot((p.x - this.origSlot.x) * 0.8, p.z - this.origSlot.z) + r() * 2.5, yaw: (r() - 0.5) * 0.16 });
+      slots.push({ p, row: rr, d: Math.hypot((p.x - this.origSlot.x) * 0.8, p.z - this.origSlot.z) + r() * 2.5, yaw: (r() - 0.5) * 0.3 });
     }
     slots.sort((a, b) => a.d - b.d);
     this.slots = slots;
@@ -369,7 +369,7 @@ export default class Thought extends Section {
     for (let k = 0; k < N_SOLO; k++) { const dur = 0.62 * Math.pow(0.8, k); this.passes.push({ t, dur }); t += dur + 0.14 * Math.pow(0.8, k); }
     this.floodA = t; this.floodB = t + 2.5;
     slots.forEach((s, i) => {
-      this.aGen[i] = 1 - Math.exp(-(i + 1) * 0.13);   // each generation a little worse
+      this.aGen[i] = 1 - Math.exp(-(i + 1) * 0.22);   // each generation a little worse
       this.aSeed[i] = r();
       s.launch = i < N_SOLO ? this.passes[i].t + this.passes[i].dur : lerp(this.floodA, this.floodB, (i - N_SOLO) / (N_COPIES - N_SOLO)) + r() * 0.05;
       s.dur = i < N_SOLO ? 1.35 : 1.55 + r() * 0.3;

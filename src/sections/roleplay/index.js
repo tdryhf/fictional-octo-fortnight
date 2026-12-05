@@ -77,7 +77,8 @@ void main(){
     float k = clamp((uT - vInfo.w)/0.22, 0.0, 1.0);
     float burn = k*(1.0 - smoothstep(0.0, 3.0, d)) + k*0.15*(1.0 - smoothstep(0.0, 14.0, d));
     col = mix(col, col*0.2, k*(1.0 - smoothstep(0.0, 1.2, d)));
-    col += uCrack*burn*(1.0 - smoothstep(0.6, 1.0, (uT - vInfo.w)/1.2));
+    float paperHere = smoothstep(0.06, 0.35, dot(col, vec3(0.3, 0.59, 0.11)));
+    col += uCrack*burn*paperHere*(1.0 - smoothstep(0.6, 1.0, (uT - vInfo.w)/1.2));
   } else {
     vec2 u = vUv; if (!front) u.x = 1.0 - u.x;
     float cell = floor(vInfo.x + 0.5);   // varyings are not exact: snap to the cell
@@ -230,13 +231,15 @@ function buildAtlas(labels) {
   const c = document.createElement('canvas'); c.width = CWd * 4; c.height = CHt * 4;
   const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  labels.slice(0, 16).forEach((txt, i) => {
+  [...labels.slice(0, 15), ...Array(Math.max(0, 15 - labels.length)).fill(null), ''].forEach((txt, i) => {
+    if (txt === null) return;
     const ox = (i % 4) * CWd, oy = Math.floor(i / 4) * CHt;
     g.save(); g.translate(ox, oy);
     g.globalAlpha = 0.85; g.lineWidth = 3; g.strokeRect(14, 14, CWd - 28, CHt - 28);
     g.globalAlpha = 0.45; g.lineWidth = 1.5; g.strokeRect(22, 22, CWd - 44, CHt - 44);
     g.globalAlpha = 1; g.lineWidth = 4; g.beginPath(); g.arc(CWd / 2, 40, 9, 0, Math.PI * 2); g.stroke();
     // one or two balanced lines, as large as fits
+    if (!txt) { g.restore(); return; }
     const words = txt.split(' ');
     let lines = [txt];
     g.font = '400 84px "Anton"';
@@ -394,7 +397,7 @@ export default class Roleplay extends Section {
         uAmb: { value: new THREE.Vector3(0.26, 0.24, 0.22) }, uSpotPos: { value: this.spotTop }, uSpotDir: { value: this.spotDir },
         uSpotCol: { value: lin('#ffd59a') }, uCam: { value: new THREE.Vector3() },
         uP0: { value: lin('#efe5cf') }, uP1: { value: lin('#cdae80') }, uP2: { value: lin('#f2ede3') }, uP3: { value: lin('#e3cd97') },
-        uInk: { value: lin('#17120d') }, uCrack: { value: lin('#ffd59a').multiplyScalar(2.4) } } });
+        uInk: { value: lin('#17120d') }, uCrack: { value: lin('#c79f63').multiplyScalar(1.6) } } });
     const geo = new THREE.PlaneGeometry(1, 1, 10, 1);
     this.aTile = new Float32Array(N * 4); this.aInfo = new Float32Array(N * 4); this.aDyn = new Float32Array(N * 2);
     geo.setAttribute('aTile', new THREE.InstancedBufferAttribute(this.aTile, 4));
@@ -433,6 +436,15 @@ export default class Roleplay extends Section {
     this.strMat = new THREE.LineBasicMaterial({ color: 0xe9dcc0, transparent: true, opacity: 0.85, depthWrite: false });
     this.strings = new THREE.LineSegments(sg, this.strMat); this.strings.frustumCulled = false; S.add(this.strings);
 
+    // the blank tag (atlas cell 15 is a tag with nothing written on it)
+    const bg = new THREE.PlaneGeometry(1, 1, 10, 1);
+    bg.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+    bg.setAttribute('aInfo', new THREE.InstancedBufferAttribute(new Float32Array([15, 2, 0.61, 0]), 4));
+    bg.setAttribute('aDyn', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
+    this.blank = new THREE.InstancedMesh(bg, this.labelMat, 1); this.blank.frustumCulled = false; this.blank.visible = false; S.add(this.blank);
+    const bs = new THREE.BufferGeometry(); bs.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    this.blankStr = new THREE.LineSegments(bs, this.strMat); this.blankStr.frustumCulled = false; this.blankStr.visible = false; S.add(this.blankStr);
+
     // the record the band takes over
     this.discMat = new THREE.ShaderMaterial({ vertexShader: MESH_VS, fragmentShader: DISC_FS, transparent: true, depthWrite: false,
       uniforms: { tLabel: { value: vinylLabel() }, uAngle: { value: 0 }, uOpacity: { value: 0 }, uLabelK: { value: 0 },
@@ -454,13 +466,13 @@ export default class Roleplay extends Section {
       const it = this.items[i], { c, row } = it;
       it.tileP.set(-Wv / 2 + (c + 0.5) * tw, Hv / 2 - (row + 0.5) * th, 0);
       this.aTile.set([c / COLS, 1 - (row + 1) / ROWS, (c + 1) / COLS, 1 - row / ROWS], i * 4);
-      it.hangP.set(it.tileP.x + (it.s1 - 0.5) * 0.18 * tw, Hv / 2 - (row + 0.62) * (Hv - 0.25) / ROWS + (it.s2 - 0.5) * 0.12, (it.s4 - 0.5) * 0.9);
+      it.hangP.set(it.tileP.x + (it.s1 - 0.5) * 0.18 * tw, Hv / 2 - (row + 0.62) * (Hv - 0.25) / ROWS + (it.s2 - 0.5) * 0.12, [0.9, -0.15, -1.2][(c + row * 2) % 3] + (it.s4 - 0.5) * 0.3);
       it.hangQ.setFromAxisAngle(AY, Math.PI).multiply(this._qa.setFromAxisAngle(AZ, (it.s2 - 0.5) * 0.09));
       const left = c < COLS / 2, k = left ? c : COLS - 1 - c;   // k = 0 outermost
       it.dir = left ? -1 : 1; it.inner = 2 - k;
       it.openP.set(it.dir * (Wv / 2 - 0.55 - k * 0.5), it.hangP.y, it.hangP.z - 0.3 - k * 0.15);
       it.floorP.set(clamp(it.openP.x * 0.78 + (it.s3 - 0.5) * 1.4, -Wv * 0.48, Wv * 0.48), FLOOR + 0.004 + i * 0.0007,
-        STAGE_Z - 1.4 + it.s1 * 2.6);
+        STAGE_Z - 2.0 + it.s1 * 1.5);
       if (Math.abs(it.floorP.x) < 2.3) it.floorP.x = it.dir * (2.3 + it.s2 * 0.6);   // keep the title's pool clear
       it.floorQ.setFromAxisAngle(AY, Math.PI + (it.s4 - 0.5) * 1.6).multiply(this._qa.setFromAxisAngle(AX, Math.PI / 2));
       const d = Math.hypot((c - 2.5) / 2.5, (row - 2.5) / 2.5) / Math.SQRT2;   // 0 centre .. 1 corner
@@ -555,7 +567,7 @@ export default class Roleplay extends Section {
     const cam = this._cam.set(0, 0, DZ), look = this._look.set(0, 0, 0);
     let lamp = s >= 1 ? 1 : 0, light = 1, vig = 0.32, bloom = 0.5;
     let main = s >= 1 ? 1 : 0, kick = s >= 1 ? 1 : 0, tag = s >= 1 ? 1 : 0, sub = s >= 2 ? 1 : 0, titleLift = s >= 2 ? 1 : 0;
-    let drift = 1;
+    let drift = 1, blank = s >= 2 ? 1 : 0;
 
     if (s === 0) {
       vig = 0.32 * seg(T, 0.3, 2.4); bloom = 0.5 * seg(T, 0.2, 1.6);
@@ -575,8 +587,11 @@ export default class Roleplay extends Section {
     } else {
       const e = ease.glide(seg(T, 0, 3.5));
       cam.set(0, lerp(0.55, 0.9, e), lerp(8.9, 9.3, e)); look.set(0, -0.25, STAGE_Z);
-      light = 0.78; titleLift = ease.glide(seg(T, 1.2, 3.2)); sub = smooth(seg(T, 2.2, 3.2));
-      lamp = lerp(1, 0.75, seg(T, 0.5, 3));
+      light = 0.78; titleLift = ease.glide(seg(T, 1.2, 3.2)); sub = smooth(seg(T, 2.2, 3.2)); kick = 1 - smooth(seg(T, 1.4, 2.2));
+      lamp = lerp(1, 0.75, seg(T, 0.5, 3)) * (1 + 0.06 * Math.sin(T * 0.7) * seg(T, 3, 6));
+      const creep = seg(T, 3.5, 6) * (1 - Math.cos(T * 0.105)) * 0.5;   // a 60 s push in and back while the scene plays
+      cam.z -= creep * 0.35; cam.y -= creep * 0.06;
+      blank = ease.silk(seg(T, 3.6, 6.2));
       for (let c = 0; c < COLS; c++) {
         const at = 0.2 + SNAP_ORDER.indexOf(c) * 0.32;
         if (this.hit(T, at)) { this.sfx.pluck(0, 640 + c * 55, 0.07); this.sfx.paper(0.35, 0.04, 0.5); }
@@ -601,6 +616,7 @@ export default class Roleplay extends Section {
 
     // ---- labels
     this.updateLabels(s, T, t, L);
+    this.updateBlank(t, blank, L);
 
     // ---- stage
     const vis = 1 - fadeAll;
@@ -630,6 +646,23 @@ export default class Roleplay extends Section {
   }
 
   setText(mesh, vis, v, lit, wipe) { const u = mesh.material.uniforms; u.uVis.value = v * vis; u.uLit.value = lit; u.uWipe.value = wipe; }
+
+  /** One unwritten tag lowered into the light during the scene: "Who wrote your role?" */
+  updateBlank(t, k, L) {
+    const p = this._v, q = this._q, m = this._m;
+    const gone = L >= 0 ? ease.glide(seg(L, 0, 0.9)) : 0;
+    p.set(0, lerp(this.Hv * 0.75, -0.95, k), STAGE_Z + 0.9);
+    p.y = lerp(p.y, 0, gone); p.z = lerp(p.z, 0.04, gone);
+    q.setFromAxisAngle(AY, Math.PI + Math.sin(t * 0.45) * 0.35 * (1 - gone)).multiply(this._qa.setFromAxisAngle(AZ, Math.sin(t * 0.8) * 0.03));
+    const sc = (k > 0.001 ? 1.25 : 0.0001) * (1 - gone) + 0.0001;
+    m.compose(p, q, this._s.set(this.LW * sc, this.LH * sc, 1));
+    this.blank.setMatrixAt(0, m); this.blank.instanceMatrix.needsUpdate = true;
+    this.blank.visible = k > 0.001 && gone < 0.999;
+    this._w.set(0, 0.3, 0.002).applyMatrix4(m);
+    const B = this.blankStr.geometry.attributes.position;
+    B.setXYZ(0, this._w.x, this.Hv / 2 + 3, this._w.z); B.setXYZ(1, this._w.x, this._w.y, this._w.z); B.needsUpdate = true;
+    this.blankStr.visible = this.blank.visible && L < 0;
+  }
 
   updateLabels(s, T, t, L) {
     const m = this._m, qa = this._qa, qb = this._qb, sc = this._s;
