@@ -62,10 +62,12 @@ export class Sfx {
     }));
   }
   /** Play `name`; returns a handle with .fade(v, s) and .stop(s). */
-  play(name, { gain = 1, loop = false, at = 0, fadeIn = 0 } = {}) {
+  play(name, { gain = 1, loop = false, at = 0, fadeIn = 0, loopLen = 0 } = {}) {
     const b = this.buf[name]; if (!b || SHOT) return { fade() {}, stop() {} };
     const ac = this.ctx.audio.ac;
     const src = ac.createBufferSource(); src.buffer = b; src.loop = loop;
+    // MP3 can decode with encoder padding on the end: pin the loop to the true length so it stays seamless.
+    if (loop && loopLen) { src.loopStart = Math.max(0, b.duration - loopLen); src.loopEnd = b.duration; }
     const g = ac.createGain(); src.connect(g).connect(this.ctx.audio.bus(this.bus));
     const t0 = ac.currentTime + at;
     if (fadeIn > 0) { g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + fadeIn); } else g.gain.value = gain;
