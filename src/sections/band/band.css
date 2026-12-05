@@ -12,10 +12,10 @@
 }
 .band-card .kick b { color: var(--bronze); font-weight: 700; }
 .band-card .kick i { display: inline-block; width: 5vw; height: 1px; background: currentColor; opacity: .6; }
-.band-card .myth { margin-top: 2.4vh; font: 500 3.1vh/1.1 var(--sans); color: #cdbfa8; letter-spacing: .01em; }
+.band-card .myth { font: 600 4.6vh/1.1 var(--sans); color: #efe4cf; letter-spacing: .005em; text-shadow: 0 0.4vh 3vh rgba(0,0,0,.7); }
 .band-card .myth span { position: relative; display: inline-block; }
 .band-card .myth span::after {
-  content: ''; position: absolute; left: -0.15em; right: -0.15em; top: 54%; height: .42vh; background: #a3322a;
+  content: ''; position: absolute; left: -0.15em; right: -0.15em; top: 52%; height: .55vh; background: #b8392e; box-shadow: 0 0 1.2vh rgba(184,57,46,.55);
   transform: scaleX(0); transform-origin: left center; transition: transform .7s var(--silk) .55s;
 }
 .band-card.on .myth span::after { transform: scaleX(1); }
@@ -41,8 +41,8 @@
 .band-title .by { margin-top: 2.2vh; font: 500 2.4vh/1 var(--sans); letter-spacing: .32em; text-transform: uppercase; color: #3a2a1c; }
 
 .band-tag {
-  position: absolute; left: 0; right: 0; bottom: 7vh; text-align: center;
-  font: italic 400 4.4vh/1.1 var(--serif-2); color: #1a120b;
+  position: absolute; left: 0; right: 0; top: 34vh; text-align: center;
+  font: italic 500 4.4vh/1.1 var(--serif-2); color: #2a1c10;
   opacity: 0; transform: translateY(1vh); transition: opacity 1.4s var(--silk), transform 1.6s var(--silk);
 }
 .band-tag.on { opacity: 1; transform: none; }
@@ -51,4 +51,5 @@
   text-transform: uppercase; opacity: 0; transition: opacity 1s var(--silk);
 }
 .band-hint.on { opacity: .7; }
+.band-hint { display: none; } /* operator knows to scroll; keep the projected frame clean */
 .band-layer.fade-all > * { opacity: 0 !important; transition: opacity .45s ease !important; }

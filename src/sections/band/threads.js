@@ -20,7 +20,7 @@ const VS = /* glsl */`
     float wob = 0.0;
     if (uStyle < 0.5) wob = sin(s * 7.0 - uTime * 9.0) * (0.006 + 0.03 * uLevel);
     else if (uStyle < 1.5) wob = sin(s * 1.3 - uTime * 1.6) * 0.03;
-    else if (uStyle < 2.5) { wob = sin(s * 0.9 - uTime * 0.8) * 0.12; w *= 0.8 + 0.4 * sin(s * 0.5 - uTime * 0.6) + uLevel * 0.4; }
+    else if (uStyle < 2.5) { wob = sin(s * 0.9 - uTime * 0.8) * 0.07; w *= 0.8 + 0.4 * sin(s * 0.5 - uTime * 0.6) + uLevel * 0.4; }
     else wob = sin(s * 2.0 - uTime * 3.0) * 0.02;
     wp.xyz += N * wob + S * aSide * w * 0.5;
     vU = aU; vSide = aSide;
@@ -36,15 +36,15 @@ const FS = /* glsl */`
   void main(){
     if (vU > uHead || vU < uTail) discard;
     float s = vU * uLen;
-    float edge = 1.0 - vSide * vSide;
+    float edge = max(0.0, 1.0 - vSide * vSide);
     float core = pow(edge, uStyle > 1.5 && uStyle < 2.5 ? 1.2 : 6.0);
     float a = core;
     if (uStyle > 0.5 && uStyle < 1.5) {           // beads: one pearl per note, drifting forward
       float f = fract(s / 0.42 - uTime * 0.7);
-      a *= smoothstep(0.32, 0.0, abs(f - 0.5)) * 1.6 + 0.12;
+      a *= smoothstep(0.09, 0.0, abs(f - 0.5)) * 0.9 + 0.1;
     } else if (uStyle > 2.5) {                     // pulses: beats travelling down the line
       float f = fract(s / 2.6 - uTime * (60.0/84.0) * 0.5);
-      a *= exp(-f * 9.0) * (1.6 + uLevel * 2.0) + 0.1;
+      a *= exp(-f * 5.0) * (0.75 + uLevel * 0.9) + 0.12;
     } else if (uStyle > 1.5) {                     // silk
       a *= 0.32 + 0.25 * sin(s * 0.7 - uTime * 1.2);
     } else {                                       // filament
@@ -53,7 +53,7 @@ const FS = /* glsl */`
     float headGlow = smoothstep(uHead - 0.004, uHead, vU) * 2.5;
     float tail = smoothstep(uTail, uTail + 0.02, vU);
     float fog = 1.0 - smoothstep(uFogFar * 0.35, uFogFar, vDepth);
-    float near = smoothstep(0.25, 1.2, vDepth);
+    float near = smoothstep(1.0, 3.2, vDepth);   // never sweep a ribbon across the lens
     gl_FragColor = vec4(uCol * (a + headGlow * core) * tail * fog * near * uOpacity, 1.0);
   }`;
 

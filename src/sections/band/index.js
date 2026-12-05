@@ -29,7 +29,7 @@ const STAGE = new THREE.Vector3(0, 0, -40);
 const STAGE_TOP = 0.18;
 const WALL_Z = -45.5;
 const HALO = { c: new THREE.Vector3(0, 3.6, -40), r: 2.7 };
-const DAY = new THREE.Color('#efe4d2');
+const DAY = new THREE.Color('#d8c3a2');
 const NIGHT = new THREE.Color('#070504');
 const HEAD_CREAM = '#e9dfc8', HEAD_BRONZE = '#a8773a';
 
@@ -40,9 +40,9 @@ const LINEUP = [
   { key: 'keys', build: buildKeyboard, layer: 'keys', pos: V(-1.2, 0, -9), slot: V(-2.15, STAGE_TOP, -40.5), slotYaw: 0.45,
     cam: V(0.45, 1.42, 1.6), look: V(-0.4, 0.85, 0), style: 1, width: 0.022, color: '#e9c48a', lane: [-1.9, 2.4] },
   { key: 'mic', build: buildMic, layer: 'choir', pos: V(1.0, 0, -18), slot: V(-0.95, STAGE_TOP, -38.7), slotYaw: 0.15,
-    cam: V(0.28, 1.42, 1.3), look: V(-0.3, 1.2, 0), style: 2, width: 0.13, color: '#f5dcae', lane: [2.3, 2.9] },
+    cam: V(0.62, 1.46, 1.55), look: V(-0.5, 1.2, 0), style: 2, width: 0.085, color: '#eec98c', lane: [2.3, 2.9] },
   { key: 'drums', build: buildDrums, layer: 'drums', pos: V(-0.5, 0, -27), slot: V(0.15, STAGE_TOP, -41.3), slotYaw: 0,
-    cam: V(0.45, 1.55, 2.9), look: V(-0.5, 0.75, 0), style: 3, width: 0.045, color: '#e2b878', lane: [-1.4, 0.55] },
+    cam: V(0.45, 1.55, 3.0), look: V(-0.4, 0.72, 0), style: 3, width: 0.045, color: '#e2b878', lane: [-1.4, 0.55] },
 ];
 const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
 
@@ -66,7 +66,6 @@ export default class Band extends Section {
   /* ------------------------------------------------------------------ build */
   async load() {
     const { renderer } = this.ctx;
-    const T0 = performance.now(); const mark = (m) => console.warn('[band]', m, Math.round(performance.now() - T0));
     const scene = this.scene;
     scene.background = NIGHT.clone();
     scene.fog = new THREE.FogExp2(NIGHT.clone(), 0.05);
@@ -155,7 +154,7 @@ export default class Band extends Section {
       });
     });
 
-    mark('instruments+moulds');
+
     // threads: each leaves its instrument, runs down its lane and braids into the halo
     this.items.forEach((it) => {
       const curve = threadCurve(it, this.items.length);
@@ -165,7 +164,7 @@ export default class Band extends Section {
       it.thread = th; it.head = 0;
     });
 
-    mark('threads');
+
     // the back wall: one big mould, stamped, that breaks to daylight
     this.wall = buildMould({
       min: V(-10, 0, WALL_Z - 0.2), max: V(10, 9, WALL_Z), thick: 0.22, density: 1.6, seed: 91, stamp: STAMPS.wall,
@@ -179,17 +178,17 @@ export default class Band extends Section {
     this.wallWash.target.position.set(0, 4.2, WALL_Z);
     scene.add(this.wallWash, this.wallWash.target);
 
-    mark('wall');
+
     // daylight beyond the wall
     const skyMat = new THREE.ShaderMaterial({
       uniforms: { uDay: { value: 0 } }, fog: false, depthWrite: false,
       vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: `uniform float uDay; varying vec2 vUv;
-        void main(){ vec3 lo = vec3(1.0,0.93,0.82), hi = vec3(0.86,0.9,0.95);
+        void main(){ vec3 lo = vec3(1.0,0.84,0.62), hi = vec3(0.55,0.66,0.82);
           vec3 c = mix(lo, hi, smoothstep(0.25, 0.9, vUv.y));
           float sun = exp(-pow(length((vUv-vec2(0.5,0.42))*vec2(2.2,1.4))*2.4, 2.0));
-          c += vec3(1.0,0.86,0.62) * sun * 0.9;
-          gl_FragColor = vec4(c * 1.02 * uDay, 1.0); }`,
+          c += vec3(1.0,0.9,0.72) * sun * 0.55;
+          gl_FragColor = vec4(c * 0.95 * uDay, 1.0); }`,
     });
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(90, 45), skyMat);
     sky.position.set(0, 12, WALL_Z - 9);
@@ -230,8 +229,6 @@ export default class Band extends Section {
     scene.add(this.fromQuad);
 
     // a light that only exists for the macro shot of the string
-    this.entryLight = new THREE.PointLight('#ffd7a8', 0, 1.2, 2);
-    scene.add(this.entryLight);
 
     // the plain drumhead the exit lands on: cream, one thin bronze ring, nothing else
     const drums = this.items[3];
@@ -253,7 +250,6 @@ export default class Band extends Section {
     layer.className = 'band-layer';
     const cards = this.items.map((it, i) => `
       <div class="band-card" data-i="${i}">
-        <div class="kick"><b>0${i + 1}</b><i></i>${esc(c.name || 'The Band')}</div>
         <div class="myth"><span>${esc(STEREO[it.d.key])}</span></div>
         <div class="role">${esc(it.member.role || it.d.key)}</div>
         <div class="name">${esc(it.member.name || '')}</div>
@@ -272,7 +268,7 @@ export default class Band extends Section {
 
     // music
     this.music = new Music(this.ctx.audio, 'band');
-    mark('dom'); await this.music.load(); mark('music');
+    await this.music.load();
     const route = { guitar: 0, keys: 1, choir: 2, drums: 3 };
     this.music.on((e) => {
       const k = route[e.layer];
@@ -428,7 +424,11 @@ export default class Band extends Section {
       // light: dim preview while sealed, full once open
       const open = it.breakAt < Infinity ? smooth(invLerp(it.breakAt - 0.1, it.breakAt + 1.2, t)) : 0;
       const pre = smooth(invLerp(1.2, 3.5, et)) * 0.28;
-      it.light = Math.max(pre, open) * (k === 0 ? smooth(invLerp(0.6, 2.0, et)) : 1);
+      // a mould you haven't reached stays in the dark, so each myth only shows beside its own instrument
+      const dist = this.camera.position.distanceTo(it.holder.position);
+      const near = finale || it.broken ? 1 : smooth(invLerp(8.5, 4.5, dist));
+      it.mould.uniforms.uDim.value = lerp(0.1, 1, near);
+      it.light = Math.max(pre * near, open) * (k === 0 ? smooth(invLerp(0.6, 2.0, et)) : 1);
       it.spot.intensity = 26 * it.light * (1 + 0.25 * crack);
       it.beam.mat.uniforms.uI.value = it.light;
       it.level *= Math.exp(-dt * 3.0);
@@ -484,7 +484,10 @@ export default class Band extends Section {
     this.scene.environmentIntensity = lerp(0.32, 0.42, day) * amb;
     this.skyMat.uniforms.uDay.value = day;
     this.shaftMat.uniforms.uI.value = day * (1 - 0.4 * smooth(invLerp(10, 14, ft)));
-    this.wallWash.intensity = 90 * smooth(invLerp(1.5, 4, et)) * (1 - smooth(invLerp(F.burst, F.burst + 0.6, ft)));
+    // the wall stays a shadow until the crane reveals it
+    const wallOn = finale ? smooth(invLerp(0.4, 2.6, ft)) : 0;
+    this.wallWash.intensity = 90 * wallOn * (1 - smooth(invLerp(F.burst, F.burst + 0.6, ft)));
+    this.wall.uniforms.uDim.value = lerp(0.08, 1, wallOn);
     if (!this.leaving && et > 2.5) {
       this.post.exposure = lerp(1, 0.9, day);
       this.post.bloom = lerp(0.6, 0.16, day);
@@ -493,13 +496,6 @@ export default class Band extends Section {
     this.motes.material.uniforms.uTime.value = t;
     this.motes.material.uniforms.uI.value = 1 - day * 0.6;
 
-    // entry key light on the string
-    const g = this.items[0];
-    if (et < 4) {
-      const a = this.entryAnchor();
-      this.entryLight.position.copy(a.sp).addScaledVector(a.n, 0.3).addScaledVector(a.xr, -0.12);
-      this.entryLight.intensity = 0;
-    } else this.entryLight.intensity = 0;
 
     // cards
     const settled = Math.abs(this.p - Math.round(this.p)) < 0.1;

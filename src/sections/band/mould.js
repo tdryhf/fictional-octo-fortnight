@@ -156,7 +156,7 @@ export function buildMould(opts) {
 
   const uniforms = {
     uBreak: { value: 0 }, uCrack: { value: 0 }, uStamp: { value: stamp ? stampTexture(stamp, { big: opts.bigStamp }) : null },
-    uHasStamp: { value: stamp ? 1 : 0 }, uGravity: { value: 2.4 },
+    uHasStamp: { value: stamp ? 1 : 0 }, uGravity: { value: 2.4 }, uDim: { value: 1 },
   };
   const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0 });
   mat.onBeforeCompile = (s) => {
@@ -186,7 +186,7 @@ export function buildMould(opts) {
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         vFuv = aFuv; vStampOK = (aFace < 0.5 && aFront > 0.5) ? 1.0 : 0.0; vShade = aParams.w;`);
     s.fragmentShader = /* glsl */`
-      uniform sampler2D uStamp; uniform float uHasStamp;
+      uniform sampler2D uStamp; uniform float uHasStamp; uniform float uDim;
       varying vec2 vFuv; varying float vStampOK; varying float vShade; varying vec3 vRest;
       float h3(vec3 p){ p = fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float vnoise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
@@ -200,6 +200,7 @@ export function buildMould(opts) {
             vec4 ink = texture2D(uStamp, vFuv);
             diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb * 0.9, ink.a * (0.78 + 0.22*n));
           }
+          diffuseColor.rgb *= uDim;
         }`);
   };
   const mesh = new THREE.Mesh(geometry, mat);
