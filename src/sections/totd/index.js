@@ -505,7 +505,7 @@ export default class Thought extends Section {
       if (this.hit(T, 0.1)) { for (let i = 0; i < 7; i++) this.sfx.relay(0.08 + i * 0.16, 0.09); }
       // a warm spot finds the original; it warms back up, rises out of the field and turns to us
       // strong enough to pick the sheet out of the dark field, then easing off so the final page isn't blown out
-      spotI = lerp(2.2, 0.3, smooth(seg(T, 2.6, 4.4))) * smooth(seg(T, 1.9, 2.3)) * (T > 1.9 && T < 2.2 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
+      spotI = lerp(1.4, 0.3, smooth(seg(T, 2.4, 4.0))) * smooth(seg(T, 1.9, 2.3)) * (T > 1.9 && T < 2.2 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
       warm = lerp(0.15, 1, smooth(seg(T, 2.0, 2.8)));
       fieldMix = 1 - smooth(seg(T, 2.2, 3.6));
       const op = seg(T, 2.3, 4.1);
