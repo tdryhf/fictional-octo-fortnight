@@ -435,7 +435,12 @@ export default class Thought extends Section {
   }
 
   isShot() { return import.meta.env.DEV && /[?&]shot\b/.test(location.search); }
-  shotStep() { return +(new URLSearchParams(location.search).get('step') || 0); }
+  /** The ?step= of a shot, only when the shot is of this section (?s= names another one: -1). */
+  shotStep() {
+    const q = new URLSearchParams(location.search), sid = q.get('s');
+    if (sid && sid !== this.constructor.id) return -1;
+    return +(q.get('step') || 0);
+  }
 
   /** Play a sound once when the step's clock crosses `at` (never when jumping straight to a step). */
   hit(T, at) { return this.lastT < at && T >= at && T - at < 0.25; }
@@ -463,7 +468,7 @@ export default class Thought extends Section {
 
     // defaults are the settled state of the earlier steps
     const cam = this._cam.set(0, 0, this.D0), look = this._look.set(0, 0, 0);
-    let flare = 0, frameMix = 0, glow = 1, vig = 0.3, bloom = 0.45, dawnS = 0.058;
+    let flare = 0, frameMix = 0, glow = 1, vig = 0.3, bloom = 0.45, dawnS = 0.058, backDawn = 0;
     let titleR = s === 0 ? 0 : 1.2, titleGone = s >= 1 ? 1 : 0;
     let lineR = s >= 1 ? 1.2 : 0, stampR = s >= 1 ? 1.3 : 0, finalR = 0, creditR = 0;
     let lineXf = 1, lineLift = 0, warm = 1, flutter = 0, light = 1;
@@ -474,12 +479,14 @@ export default class Thought extends Section {
     if (s === 0) {
       // the prayer leaves one dawn glow on near-black; it lands on the sheet and becomes its light
       frameMix = this.entryTex ? 1 - smooth(seg(T, 0.05, 0.6)) : 0;
+      // glow -> warm rectangle -> sheet: the light only ever spreads over the paper, never the surround
       const spread = smoother(seg(T, 0.35, 2.3));
-      dawnS = lerp(0.058, 0.45, spread);
-      flare = Math.pow(0.058 / dawnS, 1.1) * (1 - smooth(seg(T, 1.6, 2.8)));
+      dawnS = lerp(0.058, 0.3, spread);
+      flare = Math.pow(0.058 / dawnS, 0.8) * (1 - smooth(seg(T, 1.8, 3.0)));
+      backDawn = 1 - smooth(seg(T, 0.25, 0.9));
       light = lerp(0.002, 1, smooth(seg(T, 0.45, 2.5)));
       const dolly = ease.glide(seg(T, 0, 3.0));
-      cam.z = lerp(this.D0 * 0.28, this.D0, dolly);
+      cam.z = lerp(this.D0 * 1.12, this.D0, dolly);   // a slow push in: the sheet always sits on black
       sheetQ.setFromEuler(this._e.set(lerp(-0.16, 0, dolly), lerp(0.22, 0, dolly), lerp(0.05, 0, dolly)));
       titleR = 1.2 * ease.silk(seg(T, 1.5, 3.4));
       glow = seg(T, 0.6, 2.6);
@@ -576,7 +583,7 @@ export default class Thought extends Section {
     P.uFogD.value = C.uFogD.value * fieldMix;
 
     this.frameMat.uniforms.uMix.value = frameMix; this.frameQuad.visible = frameMix > 0.001;
-    this.backMat.uniforms.uFlare.value = flare; this.backMat.uniforms.uDawnS.value = dawnS; this.backMat.uniforms.uGlow.value = glow;
+    this.backMat.uniforms.uFlare.value = backDawn; this.backMat.uniforms.uDawnS.value = 0.058; this.backMat.uniforms.uGlow.value = glow;
 
     // ---- camera: always drifting a little, plus the final line's small shake
     cam.x += Math.sin(t * 0.21) * 0.06; cam.y += Math.sin(t * 0.17 + 1.3) * 0.04;
