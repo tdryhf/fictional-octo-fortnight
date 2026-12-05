@@ -1,0 +1,25 @@
+/* Dance: Then & Now (task 4). Words sit on the left third; the dancer of silk turns on the right. */
+.dn { position: absolute; inset: 0; pointer-events: none; }
+.dn-title, .dn-era { position: absolute; left: 8vw; will-change: transform, opacity, filter; opacity: 0; visibility: hidden; }
+
+.dn-title { top: 50%; margin-top: -14vh; }
+.dn-t1 { font: 900 15vh/0.9 var(--serif); color: #fff3dc; letter-spacing: -0.01em;
+  text-shadow: 0 0.6vh 4vh rgba(0, 0, 0, 0.55); }
+.dn-t2 { font: italic 400 6.4vh/1.1 var(--serif-2); color: var(--bronze-hi); margin-top: 1.2vh; letter-spacing: 0.01em; }
+
+.dn-era { bottom: 17vh; max-width: 46vw; }
+.dn-kicker { font: 700 2.2vh var(--mono); letter-spacing: 0.42em; color: var(--bronze); text-transform: uppercase;
+  display: flex; align-items: center; gap: 1.6vh; }
+.dn-kicker span { color: var(--paper); opacity: 0.55; letter-spacing: 0.2em; }
+.dn-kicker::after { content: ''; width: 7vh; height: 1px; background: currentColor; opacity: 0.6; }
+.dn-style { font: 900 9.6vh/0.98 var(--serif); color: #fff3dc; margin-top: 2vh; letter-spacing: -0.012em;
+  text-shadow: 0 0.6vh 4vh rgba(0, 0, 0, 0.6); }
+.dn-line { font: italic 400 4.1vh/1.2 var(--serif-2); color: var(--paper); opacity: 0.86; margin-top: 1.6vh; }
+
+/* BRIDGE: rose-gold */
+.dn-e1 .dn-kicker { color: #e8a78a; }
+.dn-e1 .dn-style { color: #ffe9d6; }
+/* NOW: the one place the show uses its poster face; glass-blue accent */
+.dn-e2 .dn-kicker { color: var(--future); }
+.dn-e2 .dn-style { white-space: nowrap; font: 400 11.5vh/0.95 var(--display); text-transform: uppercase; letter-spacing: 0.01em; color: #f4f8fb; }
+.dn-e2 .dn-line { font: 400 3.4vh/1.35 var(--sans); font-style: normal; letter-spacing: 0.01em; color: #dfe9f1; }
