@@ -14,7 +14,8 @@
 .dn-kicker::after { content: ''; width: 7vh; height: 1px; background: currentColor; opacity: 0.6; }
 .dn-style { font: 900 8.2vh/0.98 var(--serif); color: #fff3dc; margin-top: 2vh; letter-spacing: -0.012em;
   text-shadow: 0 0.6vh 4vh rgba(0, 0, 0, 0.6); }
-.dn-line { font: italic 400 3.8vh/1.2 var(--serif-2); color: var(--paper); opacity: 0.86; margin-top: 1.6vh; }
+/* the subtitle reads from the back of the hall: capitals about 3.3vh tall */
+.dn-line { font: italic 500 5.2vh/1.15 var(--serif-2); color: var(--paper); opacity: 0.92; margin-top: 1.4vh; }
 
 /* BRIDGE: rose-gold */
 .dn-e1 .dn-kicker { color: #e8a78a; }
@@ -22,4 +23,4 @@
 /* NOW: the one place the show uses its poster face; glass-blue accent */
 .dn-e2 .dn-kicker { color: var(--future); }
 .dn-e2 .dn-style { white-space: nowrap; font: 400 10vh/0.95 var(--display); text-transform: uppercase; letter-spacing: 0.01em; color: #f4f8fb; }
-.dn-e2 .dn-line { font: 400 3.4vh/1.35 var(--sans); font-style: normal; letter-spacing: 0.01em; color: #dfe9f1; }
+.dn-e2 .dn-line { max-width: 30vw; font: 500 4.4vh/1.25 var(--sans); font-style: normal; letter-spacing: 0.01em; color: #dfe9f1; }
