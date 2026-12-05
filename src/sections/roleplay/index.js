@@ -531,7 +531,7 @@ export default class Roleplay extends Section {
     this.stepT = instant ? this.time - 1000 : this.time;
     this.lastT = instant ? 1000 : 0;
     // clicked before the step has finished? let it finish first, then start the next one
-    this.hold = -1;
+    this.hold = -1; this.ffDur = 0;
     if (!instant && !this.isShot() && i === prevStep + 1 && prevT >= 0 && prevT < this.settle(prevStep)) {
       // ...but fast: the rest of it plays sped up, so a click always lands within a second
       const rest = this.settle(prevStep) - prevT;
@@ -539,6 +539,19 @@ export default class Roleplay extends Section {
       this.stepT = this.time + this.holdDur; this.hold = prevStep; this.lastT = prevT;
     }
   }
+
+  /** A click before the last step's payoff is on screen finishes it (fast) instead of leaving. */
+  hurry() {
+    if (this.isShot() || this.leaving || this.step !== this.steps - 1) return false;
+    let T = this.time - this.stepT;
+    if (this.hold >= 0) { this.hold = -1; this.lastT = 0; T = 0; }   // still finishing the step before
+    if (this.ffDur > 0) T = this.ffT(this.time);
+    const end = this.settle(this.step);
+    if (T >= end - 0.3) return false;
+    this.ffA = Math.max(T, 0); this.ffT0 = this.time; this.ffDur = Math.min(end - this.ffA, 0.9);
+    return true;
+  }
+  ffT(t) { const u = (t - this.ffT0) / this.ffDur; return u < 1 ? this.ffA + (this.settle(this.step) - this.ffA) * Math.max(u, 0) : this.settle(this.step) + (t - this.ffT0 - this.ffDur); }
 
   async leave() {
     for (const it of this.items) { it.p0.copy(it.pos); it.q0.copy(it.quat); }
@@ -584,6 +597,7 @@ export default class Roleplay extends Section {
     if (this.hold >= 0) {
       if (T < 0) { s = this.hold; T = this.holdA + (this.settle(s) - this.holdA) * (1 + T / this.holdDur); } else { this.hold = -1; this.lastT = -1; }
     }
+    if (this.ffDur > 0 && this.hold < 0) T = this.ffT(t);
     const U = this.labelMat.uniforms;
     const L = this.leaving ? t - this.leaveT0 : -1;
     U.uT.value = s === 0 ? T : 100;

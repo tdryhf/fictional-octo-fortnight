@@ -2,8 +2,9 @@
 //
 // One sheet of cream paper is the hero. The prayer's dawn glow lands on it, the title soaks
 // into the paper, then the line is written across it in ink and stamped ORIGINAL. A copier lamp
-// sweeps it and copies of copies peel off, each one a little greyer and blurrier, until they lie
-// in an endless grey field and the original is lost among them. The lights die row by row; one
+// sweeps it and copies of copies stack up in front of it, each one greyer and blurrier, and the
+// words drift as they're copied: "an original" becomes "ordinary", then "a copy". The stack
+// scatters into an endless grey field and the original is lost among them. The lights die row by row; one
 // sheet warms back to life, rises out of the field and lands face to camera: "Don't die a copy."
 //
 // Steps: 0 title · 1 the line + ORIGINAL stamp · 2 the copier and the field · 3 the final line.
@@ -22,6 +23,10 @@ const COLS = 25, ROWS = 16, PITCH_X = 4.55, PITCH_Z = 3.4, FIELD_Y = -3.2;
 const N_COPIES = COLS * ROWS - 1;                     // one slot is kept for the original
 const ORIG_SLOT = { c: 0, r: 4 };            // far enough in to be lost, still in the middle of the shot
 const N_SOLO = 8;                                     // copies made one at a time before the flood
+const SOLO_GEN = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.68, 0.75];   // how worn each of them is
+const SOLO_VAR = [0, 1, 1, 2, 2, 2, 2, 2];             // which words it carries: original, ordinary, a copy
+const FINAL_AT = 2.3;                                 // step 3: "Don't die a copy." lands
+const EMERGE = 0.45;                                  // seconds a copy takes to come round to the front
 const FOV = 35;
 const OVER_POS = new THREE.Vector3(0, 11.5, 17.5);    // the camera's look over the field
 const OVER_LOOK = new THREE.Vector3(0, FIELD_Y - 1, -16);
@@ -33,16 +38,16 @@ const lin = (hex) => new THREE.Color(hex);            // three converts sRGB hex
 const PAPER_VS = /* glsl */`
 uniform vec2 uSize; uniform float uCurl, uFlutter, uTime;
 #ifdef COPY
-attribute float aGen; attribute float aSeed; attribute float aLit;
+attribute float aGen; attribute float aSeed; attribute float aLit; attribute float aVar; attribute float aSolo;
 #endif
-varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vGen, vSeed, vLit; varying vec4 vClip;
+varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vGen, vSeed, vLit, vVar, vSolo; varying vec4 vClip;
 void main(){
   vUv = uv;
 #ifdef COPY
-  vGen = aGen; vSeed = aSeed; vLit = aLit;
+  vGen = aGen; vSeed = aSeed; vLit = aLit; vVar = aVar; vSolo = aSolo;
   float seed = aSeed; float curl = 0.35 + 0.4*fract(aSeed*7.13); float flut = 0.25;
 #else
-  vGen = 0.0; vSeed = 0.37; vLit = 1.0;
+  vGen = 0.0; vSeed = 0.37; vLit = 1.0; vVar = 0.0; vSolo = 0.0;
   float seed = 0.37; float curl = uCurl; float flut = uFlutter;
 #endif
   vec3 p = position;
@@ -76,7 +81,8 @@ varying vec4 vClip;
 uniform vec3 uKeyDir, uKeyCol, uAmb, uSpotPos, uSpotCol; uniform float uSpotI;
 uniform float uBarX, uBarI;
 uniform vec3 uFog, uCam; uniform float uFogD;
-varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vGen, vSeed, vLit;
+varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vGen, vSeed, vLit, vVar, vSolo;
+uniform sampler2D tCopy; uniform float uSoloLit;
 const vec3 DAWN = vec3(1.0, 0.6654, 0.3231);   // #ffd59a, linear
 ${NOISE}
 float soak(float r, float core, float n){ float v = 0.55*core + 0.45*n; return smoothstep(1.0 - r - 0.06, 1.0 - r + 0.02, v)*step(0.001, r); }
@@ -91,16 +97,17 @@ void main(){
   float fib = fbm(uv*vec2(38.0, 27.0) + vSeed*13.0);
 #endif
   float fib2 = vnoise(uv*vec2(420.0, 300.0));
-  vec3 paper = mix(uPaperGrey, uPaper, uWarm) * (0.955 + 0.06*fib + 0.02*fib2);
+  vec3 paper = mix(uPaperGrey, uPaper, max(uWarm, vSolo*(1.0 - g)*0.7)) * (0.955 + 0.06*fib + 0.02*fib2);
   vec3 col = paper;
   if (gl_FrontFacing) {
 #ifdef COPY
     // a copy of a copy: shifted, slightly rescaled, blurred, toner-crushed and speckled
     vec2 iuv = uv + (vec2(hash1(vec2(vSeed, 1.7)), hash1(vec2(vSeed, 2.9))) - 0.5)*0.018*g;
     iuv = (iuv - 0.5)*(1.0 + 0.03*g*(hash1(vec2(vSeed, 4.1)) - 0.5)) + 0.5;
-    vec4 ink = texture2D(tInk, iuv, 1.0 + g*2.6);
-    ink = smoothstep(vec4(0.32 - 0.12*g), vec4(0.7 - 0.1*g), ink);
-    float a = max(ink.g, ink.a);
+    // the words drift as they're copied: R "an original", G "ordinary", B "a copy" (each with its stamp)
+    vec4 cv = texture2D(tCopy, iuv, mix(1.0 + g*2.6, 0.2 + g*1.3, vSolo));
+    float a = vVar < 0.5 ? cv.r : vVar < 1.5 ? cv.g : cv.b;
+    a = smoothstep(0.32 - 0.12*g, 0.7 - 0.1*g, a);
     vec3 inkc = mix(uInk, paper*0.45, 0.35*g);
     col = mix(col, inkc, a*(1.0 - 0.25*g));
     float speck = step(0.992 - 0.02*g, hash1(floor(uv*vec2(520.0, 368.0)) + vSeed*31.0));
@@ -139,6 +146,9 @@ void main(){
   vec3 L = uSpotPos - vW; float d = length(L);
   light += uSpotCol*uSpotI*max(dot(N, L/d), 0.0)/(1.0 + 0.04*d*d);
   float bx = (uv.x - uBarX)*3.2; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);   // a broad, soft sheen
+#ifdef COPY
+  light = mix(light, vec3(0.9), vSolo*uSoloLit);   // the stack in front of the original shares its light
+#endif
   col *= light*uLight*vLit;
   col *= mix(vec3(1.0), DAWN*1.35, clamp(uFlare*4.0, 0.0, 1.0)*0.6);   // dawn-warm while the glow spreads
   // soft shoulder: lamps never clip the paper to flat white, so the words stay readable
@@ -252,6 +262,36 @@ function buildInk(content) {
   return tex;
 }
 
+/** What the copies carry: the line and its stamp, drifting as they're copied.
+ *  R "You were born an original." ORIGINAL · G "You were born ordinary." ORDINARY · B "You were born a copy." COPY */
+function buildCopyInk(content) {
+  const [line1] = splitQuote(content.thought.quote);
+  const drift = (to) => /an original/i.test(line1) ? line1.replace(/an original/i, to) : line1;
+  const variants = [[line1, 'ORIGINAL'], [drift('ordinary'), 'ORDINARY'], [drift('a copy'), 'COPY']];
+  const out = new Uint8Array(CW * CH * 4);
+  variants.forEach(([line, stamp], ch) => {
+    const c = document.createElement('canvas'); c.width = CW; c.height = CH;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    // same face, size and place as the original's line, so the words change in place
+    fitFont(g, line1, 'italic 400 #px "Playfair Display"', 1720, 168);
+    g.fillText(line, CW / 2, CH / 2);
+    g.save(); g.translate(1660, 1240); g.rotate(-0.14); g.scale(1.28, 1.28);
+    g.letterSpacing = '16px'; g.font = '700 66px "Space Mono"';
+    const sw = g.measureText(stamp).width + 70;
+    g.lineWidth = 9; g.strokeRect(-sw / 2, -62, sw, 124);
+    g.lineWidth = 3; g.strokeRect(-sw / 2 + 14, -48, sw - 28, 96);
+    g.fillText(stamp, 8, 4);
+    g.restore();
+    const d = g.getImageData(0, 0, CW, CH).data;
+    for (let i = 0; i < out.length; i += 4) out[i + ch] = d[i + 3];
+  });
+  const tex = new THREE.DataTexture(out, CW, CH, THREE.RGBAFormat);
+  tex.flipY = true; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter; tex.anisotropy = 8; tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function creditTexture(author) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -296,6 +336,7 @@ export default class Thought extends Section {
       document.fonts.load('700 40px "Space Mono"'), document.fonts.load('400 40px "Space Mono"'),
     ]).catch(() => {});
     this.inkTex = buildInk(this.ctx.content);
+    this.copyTex = buildCopyInk(this.ctx.content);
     this.build();
   }
 
@@ -317,7 +358,7 @@ export default class Thought extends Section {
     this.frameQuad = screenQuad(this.frameMat); this.frameQuad.renderOrder = 100; S.add(this.frameQuad);
 
     const uniforms = () => ({
-      tInk: { value: this.inkTex }, uSize: { value: new THREE.Vector2(SW, SH) }, uTime: { value: 0 },
+      tInk: { value: this.inkTex }, tCopy: { value: this.copyTex }, uSoloLit: { value: 0 }, uSize: { value: new THREE.Vector2(SW, SH) }, uTime: { value: 0 },
       uCurl: { value: 0.5 }, uFlutter: { value: 0 },
       uReveal: { value: new THREE.Vector4() }, uTitleGone: { value: 0 }, uLineXf: { value: new THREE.Vector2(1, 0) },
       uKick: { value: new THREE.Vector2(1 - 420 / CH, 1 - 1030 / CH) },
@@ -358,6 +399,9 @@ export default class Thought extends Section {
     this.aGen = new Float32Array(N_COPIES); this.aSeed = new Float32Array(N_COPIES); this.aLit = new Float32Array(N_COPIES).fill(1);
     geo.setAttribute('aGen', new THREE.InstancedBufferAttribute(this.aGen, 1));
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(this.aSeed, 1));
+    this.aVar = new Float32Array(N_COPIES).fill(2); this.aSolo = new Float32Array(N_COPIES);
+    geo.setAttribute('aVar', new THREE.InstancedBufferAttribute(this.aVar, 1));
+    geo.setAttribute('aSolo', new THREE.InstancedBufferAttribute(this.aSolo, 1));
     this.litAttr = new THREE.InstancedBufferAttribute(this.aLit, 1); this.litAttr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aLit', this.litAttr);
     this.copies = new THREE.InstancedMesh(geo, this.copyMat, N_COPIES);
@@ -380,13 +424,23 @@ export default class Thought extends Section {
     this.slots = slots;
     // when each copy leaves the original (seconds into step 2)
     this.passes = []; let t = 0.6;
-    for (let k = 0; k < N_SOLO; k++) { const dur = 0.62 * Math.pow(0.8, k); this.passes.push({ t, dur }); t += dur + 0.14 * Math.pow(0.8, k); }
+    for (let k = 0; k < N_SOLO; k++) { const dur = 0.78 * Math.pow(0.8, k); this.passes.push({ t, dur }); t += dur + 0.16 * Math.pow(0.8, k); }
     this.floodA = t; this.floodB = t + 2.5;
     slots.forEach((s, i) => {
-      this.aGen[i] = 1 - Math.exp(-(i + 1) * 0.22);   // each generation a little worse
+      this.aGen[i] = i < N_SOLO ? SOLO_GEN[i] : 1 - Math.exp(-(i + 1) * 0.22);   // each generation a little worse
       this.aSeed[i] = r();
-      s.launch = i < N_SOLO ? this.passes[i].t + this.passes[i].dur : lerp(this.floodA, this.floodB, (i - N_SOLO) / (N_COPIES - N_SOLO)) + r() * 0.05;
-      s.dur = i < N_SOLO ? 1.35 : 1.55 + r() * 0.3;
+      if (i < N_SOLO) {
+        // the first copies stack up in front of the original, where their drifting words can be read;
+        // when the flood starts they peel off the top of the stack and scatter into the field
+        this.aVar[i] = SOLO_VAR[i]; this.aSolo[i] = 1;
+        s.emerge = this.passes[i].t + this.passes[i].dur; s.swing = i % 2 ? -1 : 1;
+        s.front = new THREE.Vector3((r() - 0.5) * 0.12, (r() - 0.5) * 0.08, 0.16 + 0.09 * i);
+        s.frontQ = new THREE.Quaternion().setFromAxisAngle(AXIS_Z, (r() - 0.5) * 0.07);
+        s.launch = this.floodA + 0.05 + (N_SOLO - 1 - i) * 0.1; s.dur = 1.4;
+      } else {
+        s.launch = lerp(this.floodA, this.floodB, (i - N_SOLO) / (N_COPIES - N_SOLO)) + r() * 0.05;
+        s.dur = 1.55 + r() * 0.3;
+      }
       s.side = (i % 2 ? 1 : -1) * (0.6 + r() * 1.6);
       s.lift = 1.2 + r() * 2.2;
       s.spin = (r() - 0.5) * 1.2;
@@ -416,7 +470,7 @@ export default class Thought extends Section {
     this.lastT = instant ? 1000 : 0;
     this.cap.classList.toggle('on', i === 2 && instant);
     // clicked before the step has finished? let it finish first, then start the next one
-    this.hold = -1;
+    this.hold = -1; this.ffDur = 0;
     if (!instant && !this.isShot() && i === prevStep + 1 && prevT >= 0 && prevT < this.settle(prevStep)) {
       // ...but fast: the rest of it plays sped up, so a click always lands within a second
       const rest = this.settle(prevStep) - prevT;
@@ -424,6 +478,19 @@ export default class Thought extends Section {
       this.stepT = this.time + this.holdDur; this.hold = prevStep; this.lastT = prevT;
     }
   }
+
+  /** A click before the last step's payoff is on screen finishes it (fast) instead of leaving. */
+  hurry() {
+    if (this.isShot() || this.step !== this.steps - 1) return false;
+    let T = this.time - this.stepT;
+    if (this.hold >= 0) { this.hold = -1; this.lastT = 0; T = 0; }   // still finishing the step before
+    if (this.ffDur > 0) T = this.ffT(this.time);
+    const end = this.settle(this.step);
+    if (T >= end - 0.3) return false;
+    this.ffA = Math.max(T, 0); this.ffT0 = this.time; this.ffDur = Math.min(end - this.ffA, 0.9);
+    return true;
+  }
+  ffT(t) { const u = (t - this.ffT0) / this.ffDur; return u < 1 ? this.ffA + (this.settle(this.step) - this.ffA) * Math.max(u, 0) : this.settle(this.step) + (t - this.ffT0 - this.ffDur); }
 
   async leave() {
     this.cap.classList.remove('on');
@@ -462,7 +529,7 @@ export default class Thought extends Section {
       for (const sl of this.slots) e = Math.max(e, sl.launch + sl.dur);
       return e + 0.1;
     }
-    return 7;
+    return FINAL_AT + 1.4;
   }
 
   update(t) {
@@ -470,6 +537,7 @@ export default class Thought extends Section {
     if (this.hold >= 0) {
       if (T < 0) { s = this.hold; T = this.holdA + (this.settle(s) - this.holdA) * (1 + T / this.holdDur); } else { this.hold = -1; this.lastT = -1; }
     }
+    if (this.ffDur > 0 && this.hold < 0) T = this.ffT(t);
     const P = this.paperMat.uniforms, C = this.copyMat.uniforms;
     P.uTime.value = t; C.uTime.value = t;
 
@@ -527,37 +595,38 @@ export default class Thought extends Section {
       fieldMix = smooth(seg(T, this.origLaunch, this.origLaunch + this.origDur + 0.5));
       warm = 1 - 0.85 * fieldMix; flutter = Math.sin(Math.PI * op);
       glow = 1 - smooth(seg(T, 0, 3));
-      if (T >= 3.8 && T < 1000 && !this.cap.classList.contains('on')) this.cap.classList.add('on');
+      if (T >= this.floodA && T < 1000 && !this.cap.classList.contains('on')) this.cap.classList.add('on');
     } else {
       drifting = false;
       if (this.cap.classList.contains('on')) this.cap.classList.remove('on');
-      if (this.hit(T, 0.1)) { for (let i = 0; i < 7; i++) this.sfx.relay(0.08 + i * 0.16, 0.09); }
+      if (this.hit(T, 0.05)) { for (let i = 0; i < 7; i++) this.sfx.relay(0.04 + i * 0.08, 0.09); }
       // a warm spot finds the original; it warms back up, rises out of the field and turns to us
       // strong enough to pick the sheet out of the dark field, then easing off so the final page isn't blown out
-      spotI = lerp(1.4, 0.3, smooth(seg(T, 2.4, 4.0))) * smooth(seg(T, 1.9, 2.3)) * (T > 1.9 && T < 2.2 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
-      warm = lerp(0.15, 1, smooth(seg(T, 2.0, 2.8)));
-      fieldMix = 1 - smooth(seg(T, 2.2, 3.6));
-      const op = seg(T, 2.3, 4.1);
+      // (tight: on a hall projector a dark field reads as nothing, so the card is back up in about 2 s)
+      spotI = lerp(1.4, 0.3, smooth(seg(T, 1.25, 2.6))) * smooth(seg(T, 0.7, 1.05)) * (T > 0.7 && T < 0.95 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
+      warm = lerp(0.15, 1, smooth(seg(T, 0.8, 1.45)));
+      fieldMix = 1 - smooth(seg(T, 0.9, 2.0));
+      const op = seg(T, 0.8, 2.0);
       this.flight(sheetP, sheetQ, this.origSlot, this.origSlotQ, ZERO, IDENT, ease.glide(op), 2.6, 0, 0);
       flutter = Math.sin(Math.PI * op) * 0.8;
-      light = T < 1.9 ? lerp(1, 0.12, smooth(seg(T, 0.9, 1.35))) : lerp(0.12, 1, smooth(seg(T, 1.9, 2.6)));
+      light = T < 0.7 ? lerp(1, 0.25, smooth(seg(T, 0.3, 0.6))) : lerp(0.25, 1, smooth(seg(T, 0.7, 1.2)));
       // the camera comes back down to the front
-      const back = ease.glide(seg(T, 2.2, 4.3));
+      const back = ease.glide(seg(T, 0.7, 2.1));
       cam.copy(OVER_POS).lerp(this._a.set(0, 0.55, this.D0), back);
       look.copy(OVER_LOOK).lerp(ZERO, back);
       // the first sentence lifts and shrinks; the second one lands
-      const lx = ease.glide(seg(T, 3.9, 4.8));
+      const lx = ease.glide(seg(T, 1.75, 2.25));
       lineXf = lerp(1, 0.78, lx); lineLift = lerp(0, 0.272, lx);   // stays >= 3.2 vh on the final card
-      finalR = 1.3 * seg(T, 4.85, 5.0);
-      jolt = T > 4.85 ? Math.exp(-(T - 4.85) * 8) : 0;
-      this.shake = T > 4.85 ? Math.exp(-(T - 4.85) * 7) * 0.035 : 0;
-      creditR = smooth(seg(T, 5.5, 6.6));
-      glow = 0.6 * smooth(seg(T, 3, 5));
+      finalR = 1.3 * seg(T, FINAL_AT, FINAL_AT + 0.15);
+      jolt = T > FINAL_AT ? Math.exp(-(T - FINAL_AT) * 8) : 0;
+      this.shake = T > FINAL_AT ? Math.exp(-(T - FINAL_AT) * 7) * 0.035 : 0;
+      creditR = smooth(seg(T, FINAL_AT + 0.45, FINAL_AT + 1.2));
+      glow = 0.6 * smooth(seg(T, 1.5, 3));
       if (op >= 1) drifting = true;
-      if (this.hit(T, 1.95)) { this.sfx.hum(0, 1.4, 0.04); this.sfx.bell(0.1, 440, 0.05); }
-      if (this.hit(T, 2.4)) { this.sfx.whoosh(0, 1.5, 0.07); }
-      if (this.hit(T, 4.85)) { this.sfx.thump(0, 0.34); this.sfx.swell(0.05, 0.075, 5, 220); }
-      if (this.hit(T, 5.5)) { this.sfx.paper(0, 0.04, 0.9); }
+      if (this.hit(T, 0.72)) { this.sfx.hum(0, 1.2, 0.04); this.sfx.bell(0.1, 440, 0.05); }
+      if (this.hit(T, 0.85)) { this.sfx.whoosh(0, 1.2, 0.07); }
+      if (this.hit(T, FINAL_AT)) { this.sfx.thump(0, 0.34); this.sfx.swell(0.05, 0.075, 5, 220); }
+      if (this.hit(T, FINAL_AT + 0.45)) { this.sfx.paper(0, 0.04, 0.9); }
     }
 
     // ---- the copies
@@ -582,6 +651,9 @@ export default class Thought extends Section {
     P.uTitleGone.value = titleGone; P.uLineXf.value.set(lineXf, lineLift);
     P.uWarm.value = warm; P.uLight.value = light; P.uFlare.value = flare; P.uDawnS.value = dawnS; P.uFlutter.value = flutter;
     P.uBarX.value = barX; P.uBarI.value = barI * 0.16;
+    // the stack of copies in front of the original: lit like it, and swept by the same lamp
+    C.uSoloLit.value = s === 2 ? 1 - smooth(seg(T, this.floodA, this.floodA + 1.0)) : 0;
+    C.uBarX.value = barX; C.uBarI.value = s === 2 && T < this.floodA ? barI * 0.16 : 0;
     P.uSpotI.value = spotI; P.uSpotPos.value.set(sheetP.x - 1.5, sheetP.y + 5, sheetP.z + 4);
     // while it lies among the copies the original takes the field's cold light
     P.uKeyDir.value.set(-0.35, 0.45, 1).lerp(C.uKeyDir.value, fieldMix);
@@ -615,10 +687,22 @@ export default class Thought extends Section {
     for (let i = 0; i < N_COPIES; i++) {
       const sl = this.slots[i];
       const k = s < 2 ? -1 : s > 2 ? 1 : (T - sl.launch) / sl.dur;
-      if (k < 0) m.compose(sl.p, sl.qEnd, ZERO);
+      if (sl.front && s === 2 && k < 0) {
+        const e = (T - sl.emerge) / EMERGE;
+        if (e < 0) m.compose(sl.p, sl.qEnd, ZERO);
+        else if (e >= 1) m.compose(sl.front, sl.frontQ, ONE);
+        else {
+          // out from behind the original, wide round its edge, and in on top of the stack
+          const w = smooth(seg(e, 0.33, 0.67));
+          p.set(sl.swing * 4.7 * Math.sin(Math.PI * e) + sl.front.x * w, 0.18 * Math.sin(Math.PI * e) + sl.front.y * w, lerp(ORIGIN_BEHIND.z, sl.front.z, w));
+          q.copy(IDENT).slerp(sl.frontQ, w); this._q2.setFromAxisAngle(AXIS_Y, -sl.swing * 0.35 * Math.sin(Math.PI * e)); q.multiply(this._q2);
+          m.compose(p, q, ONE);
+        }
+      } else if (k < 0) m.compose(sl.p, sl.qEnd, ZERO);
       else if (k >= 1) m.compose(sl.p, sl.qEnd, ONE);
       else {
-        this.flight(p, q, ORIGIN_BEHIND, IDENT, sl.p, sl.qEnd, k, sl.lift, sl.side, -1.2);
+        if (sl.front) this.flight(p, q, sl.front, sl.frontQ, sl.p, sl.qEnd, k, sl.lift, sl.side, -0.6);
+        else this.flight(p, q, ORIGIN_BEHIND, IDENT, sl.p, sl.qEnd, k, sl.lift, sl.side, -1.2);
         this._q2.setFromAxisAngle(AXIS_Z, Math.sin(Math.PI * k) * sl.spin); q.multiply(this._q2);
         m.compose(p, q, ONE);
       }
@@ -630,11 +714,11 @@ export default class Thought extends Section {
   updateLights(T) {
     for (let i = 0; i < N_COPIES; i++) {
       const row = this.slots[i].row;
-      const off = 0.15 + (ROWS - 1 - row) / (ROWS - 1) * 0.95;   // far rows go first
+      const off = 0.06 + (ROWS - 1 - row) / (ROWS - 1) * 0.5;    // far rows go first
       let lit;
-      if (T < off - 0.16) lit = 1;
-      else if (T < off) lit = hashf(Math.floor(T * 28) + row * 7.1) > 0.45 ? 1 : 0.25;
-      else lit = lerp(0.09, 0.16, seg(T, 4.2, 6));
+      if (T < off - 0.1) lit = 1;
+      else if (T < off) lit = hashf(Math.floor(T * 28) + row * 7.1) > 0.45 ? 1 : 0.3;
+      else lit = lerp(0.2, 0.3, seg(T, 1.5, 3));   // dim, never black: it must survive a washed-out projector
       this.aLit[i] = lit;
     }
     this.litAttr.needsUpdate = true;
