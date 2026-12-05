@@ -262,6 +262,8 @@ export default class Thanks extends Section {
     const n0 = this.sky.uniforms.uNight.value;
     await this.ctx.anim(1.5, (q) => {
       this.gather = ease.glide(q);
+      // the lanterns become small, distinct points of light: the glow must not melt them into one blob
+      this.post.bloom = POST.bloom * (1 - 0.7 * this.gather);
       this.sky.uniforms.uNight.value = lerp(n0, 1, ease.glide(clamp(q * 1.15)));
     }, ease.linear);
     return { chakra: true };

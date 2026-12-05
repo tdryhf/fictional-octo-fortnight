@@ -57,7 +57,7 @@ void main(){
   vA *= 1.0 - uFade;
   vWarm = fract(aMotion.y * 13.7);
   vFlick = 0.9 + 0.1*sin(uTime*7.0 + aMotion.y*20.0)*sin(uTime*3.1 + aMotion.y*5.0);
-  float sz = uSize * aMotion.z * mix(1.0, 0.55, gs) * mix(0.3, 1.0, vGrow);
+  float sz = uSize * aMotion.z * mix(1.0, 0.13, gs) * mix(0.3, 1.0, vGrow);
   vec3 wp = p;
   if (uFlip < 0.0) {
     wp.y = -p.y;
