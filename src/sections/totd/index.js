@@ -134,7 +134,7 @@ void main(){
   vec3 light = uAmb + uKeyCol*dif;
   vec3 L = uSpotPos - vW; float d = length(L);
   light += uSpotCol*uSpotI*max(dot(N, L/d), 0.0)/(1.0 + 0.04*d*d);
-  float bx = (uv.x - uBarX)*7.0; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);
+  float bx = (uv.x - uBarX)*3.2; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);   // a broad, soft sheen
   col *= light*uLight*vLit;
   col *= mix(vec3(1.0), DAWN*1.35, clamp(uFlare*4.0, 0.0, 1.0)*0.6);   // dawn-warm while the glow spreads
   // soft shoulder: lamps never clip the paper to flat white, so the words stay readable
@@ -566,7 +566,7 @@ export default class Thought extends Section {
     }
     this.sheet.position.copy(sheetP); this.sheet.position.z -= jolt * 0.12;
     this.sheet.quaternion.copy(sheetQ);
-    this.bar.visible = barI > 0.01;
+    this.bar.visible = false;   // the sweep is carried by the sheen on the paper alone
     this.bar.position.x = (barX - 0.5) * SW; this.barMat.uniforms.uI.value = barI;
     this.credit.visible = creditR > 0.001;
     this.creditMat.uniforms.uReveal.value = creditR;
