@@ -1,0 +1,55 @@
+/* Band section overlay. Lower-third cards per instrument, finale title. */
+.band-layer { position: absolute; inset: 0; pointer-events: none; color: var(--paper); }
+.band-card {
+  position: absolute; left: 7vw; bottom: 11vh; max-width: 46vw;
+  opacity: 0; transform: translateY(2.2vh); filter: blur(6px);
+  transition: opacity .9s var(--silk), transform 1.4s var(--silk), filter 1s var(--silk);
+}
+.band-card.on { opacity: 1; transform: none; filter: none; }
+.band-card .kick {
+  font: 400 1.75vh/1 var(--mono); letter-spacing: .42em; color: var(--mute); text-transform: uppercase;
+  display: flex; gap: 1.2em; align-items: center;
+}
+.band-card .kick b { color: var(--bronze); font-weight: 700; }
+.band-card .kick i { display: inline-block; width: 5vw; height: 1px; background: currentColor; opacity: .6; }
+.band-card .myth { font: 600 4.6vh/1.1 var(--sans); color: #efe4cf; letter-spacing: .005em; text-shadow: 0 0.4vh 3vh rgba(0,0,0,.7); }
+.band-card .myth span { position: relative; display: inline-block; }
+.band-card .myth span::after {
+  content: ''; position: absolute; left: -0.15em; right: -0.15em; top: 52%; height: .55vh; background: #b8392e; box-shadow: 0 0 1.2vh rgba(184,57,46,.55);
+  transform: scaleX(0); transform-origin: left center; transition: transform .7s var(--silk) .55s;
+}
+.band-card.on .myth span::after { transform: scaleX(1); }
+.band-card .role {
+  margin-top: 2.2vh; font: 700 3.3vh/1 var(--mono); letter-spacing: .5em; color: var(--bronze-hi); text-transform: uppercase;
+}
+.band-card .name {
+  margin-top: 1.4vh; font: italic 700 10.5vh/0.98 var(--serif); color: #fbf1dc; letter-spacing: -0.01em;
+  text-shadow: 0 0.6vh 4vh rgba(0,0,0,.65);
+}
+.band-card .myth, .band-card .role, .band-card .name { transition: opacity 1s var(--silk) .15s, transform 1.3s var(--silk) .15s; }
+.band-card:not(.on) .name { transform: translateX(-1.2vw); }
+
+.band-title {
+  position: absolute; left: 0; right: 0; top: 9vh; text-align: center; color: #120d09;
+  opacity: 0; transform: translateY(-1.5vh) scale(1.02); filter: blur(10px);
+  transition: opacity 1.2s var(--silk), transform 2s var(--silk), filter 1.4s var(--silk);
+}
+.band-title.on { opacity: 1; transform: none; filter: none; }
+.band-title .kick { font: 700 2.1vh/1 var(--mono); letter-spacing: .6em; color: #6b4a22; text-transform: uppercase; }
+.band-title .song { margin-top: 1.6vh; font: italic 900 15vh/0.9 var(--serif); letter-spacing: -0.02em; }
+.band-title .song em { font-style: normal; font-weight: 400; }
+.band-title .by { margin-top: 2.2vh; font: 500 2.4vh/1 var(--sans); letter-spacing: .32em; text-transform: uppercase; color: #3a2a1c; }
+
+.band-tag {
+  position: absolute; left: 0; right: 0; top: 34vh; text-align: center;
+  font: italic 500 4.4vh/1.1 var(--serif-2); color: #2a1c10;
+  opacity: 0; transform: translateY(1vh); transition: opacity 1.4s var(--silk), transform 1.6s var(--silk);
+}
+.band-tag.on { opacity: 1; transform: none; }
+.band-hint {
+  position: absolute; right: 4vw; bottom: 5vh; font: 400 1.5vh/1 var(--mono); letter-spacing: .4em; color: var(--mute);
+  text-transform: uppercase; opacity: 0; transition: opacity 1s var(--silk);
+}
+.band-hint.on { opacity: .7; }
+.band-hint { display: none; } /* operator knows to scroll; keep the projected frame clean */
+.band-layer.fade-all > * { opacity: 0 !important; transition: opacity .45s ease !important; }
