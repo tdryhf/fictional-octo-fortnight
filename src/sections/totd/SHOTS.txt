@@ -1,15 +1,16 @@
 # <section> <step> <seconds> <name>
-# Round for the drifting words: the copies stack up in front of the original and their line drifts
-# from "an original" to "ordinary" to "a copy". Full list is kept below, commented.
-totd 2 1.6 totd-2-swing
+# Round 7: the copies stack in front and their words drift; step 3 pays off in about 2 s.
 totd 2 2.0 totd-2-copy-original
 totd 2 2.7 totd-2-copy-ordinary
 totd 2 3.6 totd-2-copy-copy
 totd 2 4.45 totd-2-stack
 totd 2 5.1 totd-2-peel
-totd 2 6.3 totd-2-flood
 totd 2 9.0 totd-2-field
-totd 3 5.2 totd-3-final-line
+totd 3 0.5 totd-3-lights-out
+totd 3 1.2 totd-3-found
+totd 3 1.9 totd-3-rising
+totd 3 2.6 totd-3-final-line
+totd 3 3.6 totd-3-settled
 # Stills to check for the Thought of the Day and Role Play sections.
 # <section> <step> <seconds into the step> <name>
 # totd 0 0.4 totd-0-flare

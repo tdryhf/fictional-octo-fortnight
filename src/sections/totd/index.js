@@ -25,6 +25,7 @@ const ORIG_SLOT = { c: 0, r: 4 };            // far enough in to be lost, still 
 const N_SOLO = 8;                                     // copies made one at a time before the flood
 const SOLO_GEN = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.68, 0.75];   // how worn each of them is
 const SOLO_VAR = [0, 1, 1, 2, 2, 2, 2, 2];             // which words it carries: original, ordinary, a copy
+const FINAL_AT = 2.3;                                 // step 3: "Don't die a copy." lands
 const EMERGE = 0.45;                                  // seconds a copy takes to come round to the front
 const FOV = 35;
 const OVER_POS = new THREE.Vector3(0, 11.5, 17.5);    // the camera's look over the field
@@ -469,7 +470,7 @@ export default class Thought extends Section {
     this.lastT = instant ? 1000 : 0;
     this.cap.classList.toggle('on', i === 2 && instant);
     // clicked before the step has finished? let it finish first, then start the next one
-    this.hold = -1;
+    this.hold = -1; this.ffDur = 0;
     if (!instant && !this.isShot() && i === prevStep + 1 && prevT >= 0 && prevT < this.settle(prevStep)) {
       // ...but fast: the rest of it plays sped up, so a click always lands within a second
       const rest = this.settle(prevStep) - prevT;
@@ -477,6 +478,19 @@ export default class Thought extends Section {
       this.stepT = this.time + this.holdDur; this.hold = prevStep; this.lastT = prevT;
     }
   }
+
+  /** A click before the last step's payoff is on screen finishes it (fast) instead of leaving. */
+  hurry() {
+    if (this.isShot() || this.step !== this.steps - 1) return false;
+    let T = this.time - this.stepT;
+    if (this.hold >= 0) { this.hold = -1; this.lastT = 0; T = 0; }   // still finishing the step before
+    if (this.ffDur > 0) T = this.ffT(this.time);
+    const end = this.settle(this.step);
+    if (T >= end - 0.3) return false;
+    this.ffA = Math.max(T, 0); this.ffT0 = this.time; this.ffDur = Math.min(end - this.ffA, 0.9);
+    return true;
+  }
+  ffT(t) { const u = (t - this.ffT0) / this.ffDur; return u < 1 ? this.ffA + (this.settle(this.step) - this.ffA) * Math.max(u, 0) : this.settle(this.step) + (t - this.ffT0 - this.ffDur); }
 
   async leave() {
     this.cap.classList.remove('on');
@@ -515,7 +529,7 @@ export default class Thought extends Section {
       for (const sl of this.slots) e = Math.max(e, sl.launch + sl.dur);
       return e + 0.1;
     }
-    return 7;
+    return FINAL_AT + 1.4;
   }
 
   update(t) {
@@ -523,6 +537,7 @@ export default class Thought extends Section {
     if (this.hold >= 0) {
       if (T < 0) { s = this.hold; T = this.holdA + (this.settle(s) - this.holdA) * (1 + T / this.holdDur); } else { this.hold = -1; this.lastT = -1; }
     }
+    if (this.ffDur > 0 && this.hold < 0) T = this.ffT(t);
     const P = this.paperMat.uniforms, C = this.copyMat.uniforms;
     P.uTime.value = t; C.uTime.value = t;
 
@@ -584,33 +599,34 @@ export default class Thought extends Section {
     } else {
       drifting = false;
       if (this.cap.classList.contains('on')) this.cap.classList.remove('on');
-      if (this.hit(T, 0.1)) { for (let i = 0; i < 7; i++) this.sfx.relay(0.08 + i * 0.16, 0.09); }
+      if (this.hit(T, 0.05)) { for (let i = 0; i < 7; i++) this.sfx.relay(0.04 + i * 0.08, 0.09); }
       // a warm spot finds the original; it warms back up, rises out of the field and turns to us
       // strong enough to pick the sheet out of the dark field, then easing off so the final page isn't blown out
-      spotI = lerp(1.4, 0.3, smooth(seg(T, 2.4, 4.0))) * smooth(seg(T, 1.9, 2.3)) * (T > 1.9 && T < 2.2 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
-      warm = lerp(0.15, 1, smooth(seg(T, 2.0, 2.8)));
-      fieldMix = 1 - smooth(seg(T, 2.2, 3.6));
-      const op = seg(T, 2.3, 4.1);
+      // (tight: on a hall projector a dark field reads as nothing, so the card is back up in about 2 s)
+      spotI = lerp(1.4, 0.3, smooth(seg(T, 1.25, 2.6))) * smooth(seg(T, 0.7, 1.05)) * (T > 0.7 && T < 0.95 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
+      warm = lerp(0.15, 1, smooth(seg(T, 0.8, 1.45)));
+      fieldMix = 1 - smooth(seg(T, 0.9, 2.0));
+      const op = seg(T, 0.8, 2.0);
       this.flight(sheetP, sheetQ, this.origSlot, this.origSlotQ, ZERO, IDENT, ease.glide(op), 2.6, 0, 0);
       flutter = Math.sin(Math.PI * op) * 0.8;
-      light = T < 1.9 ? lerp(1, 0.12, smooth(seg(T, 0.9, 1.35))) : lerp(0.12, 1, smooth(seg(T, 1.9, 2.6)));
+      light = T < 0.7 ? lerp(1, 0.25, smooth(seg(T, 0.3, 0.6))) : lerp(0.25, 1, smooth(seg(T, 0.7, 1.2)));
       // the camera comes back down to the front
-      const back = ease.glide(seg(T, 2.2, 4.3));
+      const back = ease.glide(seg(T, 0.7, 2.1));
       cam.copy(OVER_POS).lerp(this._a.set(0, 0.55, this.D0), back);
       look.copy(OVER_LOOK).lerp(ZERO, back);
       // the first sentence lifts and shrinks; the second one lands
-      const lx = ease.glide(seg(T, 3.9, 4.8));
+      const lx = ease.glide(seg(T, 1.75, 2.25));
       lineXf = lerp(1, 0.78, lx); lineLift = lerp(0, 0.272, lx);   // stays >= 3.2 vh on the final card
-      finalR = 1.3 * seg(T, 4.85, 5.0);
-      jolt = T > 4.85 ? Math.exp(-(T - 4.85) * 8) : 0;
-      this.shake = T > 4.85 ? Math.exp(-(T - 4.85) * 7) * 0.035 : 0;
-      creditR = smooth(seg(T, 5.5, 6.6));
-      glow = 0.6 * smooth(seg(T, 3, 5));
+      finalR = 1.3 * seg(T, FINAL_AT, FINAL_AT + 0.15);
+      jolt = T > FINAL_AT ? Math.exp(-(T - FINAL_AT) * 8) : 0;
+      this.shake = T > FINAL_AT ? Math.exp(-(T - FINAL_AT) * 7) * 0.035 : 0;
+      creditR = smooth(seg(T, FINAL_AT + 0.45, FINAL_AT + 1.2));
+      glow = 0.6 * smooth(seg(T, 1.5, 3));
       if (op >= 1) drifting = true;
-      if (this.hit(T, 1.95)) { this.sfx.hum(0, 1.4, 0.04); this.sfx.bell(0.1, 440, 0.05); }
-      if (this.hit(T, 2.4)) { this.sfx.whoosh(0, 1.5, 0.07); }
-      if (this.hit(T, 4.85)) { this.sfx.thump(0, 0.34); this.sfx.swell(0.05, 0.075, 5, 220); }
-      if (this.hit(T, 5.5)) { this.sfx.paper(0, 0.04, 0.9); }
+      if (this.hit(T, 0.72)) { this.sfx.hum(0, 1.2, 0.04); this.sfx.bell(0.1, 440, 0.05); }
+      if (this.hit(T, 0.85)) { this.sfx.whoosh(0, 1.2, 0.07); }
+      if (this.hit(T, FINAL_AT)) { this.sfx.thump(0, 0.34); this.sfx.swell(0.05, 0.075, 5, 220); }
+      if (this.hit(T, FINAL_AT + 0.45)) { this.sfx.paper(0, 0.04, 0.9); }
     }
 
     // ---- the copies
@@ -698,11 +714,11 @@ export default class Thought extends Section {
   updateLights(T) {
     for (let i = 0; i < N_COPIES; i++) {
       const row = this.slots[i].row;
-      const off = 0.15 + (ROWS - 1 - row) / (ROWS - 1) * 0.95;   // far rows go first
+      const off = 0.06 + (ROWS - 1 - row) / (ROWS - 1) * 0.5;    // far rows go first
       let lit;
-      if (T < off - 0.16) lit = 1;
-      else if (T < off) lit = hashf(Math.floor(T * 28) + row * 7.1) > 0.45 ? 1 : 0.25;
-      else lit = lerp(0.09, 0.16, seg(T, 4.2, 6));
+      if (T < off - 0.1) lit = 1;
+      else if (T < off) lit = hashf(Math.floor(T * 28) + row * 7.1) > 0.45 ? 1 : 0.3;
+      else lit = lerp(0.2, 0.3, seg(T, 1.5, 3));   // dim, never black: it must survive a washed-out projector
       this.aLit[i] = lit;
     }
     this.litAttr.needsUpdate = true;
