@@ -122,13 +122,15 @@ export default class Dance extends Section {
     this.H0 = (FLOOR_R * RING_K) / (this.ringDia * TAN20) * 0.9984;
     Object.assign(this.post, POST, POST_IN); this.postDone = false;
     this.rTitle.set(false, true); this.showEra(-1, true);
-    this.entry = 0;
+    this.entry = 0; this.wordsAt = 6.4;
     this.setStep(0, false);
   }
 
   setStep(i, instant = false) {
     this.step = i;
     this.target.era = i;
+    // a click while the entry is still playing brings the era's words forward, so it never feels missed
+    if (!instant && i > 0 && this.entry < this.wordsAt) this.wordsAt = Math.min(this.wordsAt, this.entry + 0.6);
     // the mirror ball belongs to the retro era: it comes down for BRIDGE and goes back up for NOW
     this.target.ballY = i === 1 ? 5.0 : 14;
     this.target.spotAmt = i === 1 ? 1 : 0;
@@ -142,7 +144,7 @@ export default class Dance extends Section {
       this.rTitle.set(false, true);
       this.showEra(i, true);
       this.root.classList.toggle('now', i === 2);
-    } else if (this.entry > 6.4) {
+    } else if (this.entry > this.wordsAt) {
       this.showEra(i, false);
       this.root.classList.toggle('now', i === 2);
     }
@@ -164,8 +166,8 @@ export default class Dance extends Section {
       for (const key of Object.keys(POST_IN)) this.post[key] = lerp(POST_IN[key], POST[key], k);
     } else if (!this.postDone) { Object.assign(this.post, POST); this.postDone = true; }
     if (e < 7.5) {
-      this.rTitle.set(e > 2.9 && e < 6.2);
-      if (e > 6.4) this.showEra(this.step, false);
+      this.rTitle.set(e > 2.9 && e < this.wordsAt - 0.2);
+      if (e > this.wordsAt) this.showEra(this.step, false);
     }
     this.rTitle.update(dt); this.rEra.forEach((r) => r.update(dt));
 
