@@ -97,7 +97,6 @@ export default class Dance extends Section {
     this.el.innerHTML = `<div class="dn">
       <div class="dn-title"><div class="dn-t1">${t1}</div><div class="dn-t2">${t2}</div></div>
       ${c.parts.map((p, i) => `<div class="dn-era dn-e${i}">
-        <div class="dn-kicker"><span>${String(i + 1).padStart(2, '0')}</span>${p.era}</div>
         <div class="dn-style">${p.style}</div>
         <div class="dn-line">${p.line}</div></div>`).join('')}
     </div>`;
@@ -158,7 +157,7 @@ export default class Dance extends Section {
     const skin = 1 - ease.glide(invLerp(0.9, 3.2, e));           // calfskin → lacquered floor
     const rise = ease.glide(invLerp(0.3, 4.6, e));               // camera pulls up and tilts
     const morph = ease.silk(invLerp(1.9, 5.2, e));               // silk lifts off the floor
-    const draw = ease.glide(invLerp(0.35, 2.6, e));              // the cream surround draws in to the floor
+    const draw = ease.glide(invLerp(0.25, 1.5, e));              // the cream surround draws in to the floor's rim
     if (e < 3.2) {
       // the grade comes in with the pull-back, not with a dissolve
       const k = ease.glide(invLerp(0.3, 3.0, e));
@@ -206,7 +205,9 @@ export default class Dance extends Section {
     this.dancer.bellU.uTime.value = t;
     const F = S.floorU;
     F.uSkin.value = skin; F.uMottle.value = ease.glide(invLerp(0.6, 2.4, e)); F.uEra.value = v.era;
-    S.surU.uR.value = lerp(60, FLOOR_R * 1.01, draw); S.surU.uSoft.value = lerp(6, 0.25, draw); S.surU.uAmt.value = clamp(skin * 1.4);
+    S.surU.uR.value = lerp(60, FLOOR_R * 1.01, draw); S.surU.uSoft.value = lerp(6, 0.25, draw);
+    // and it dims as it goes, so what is left at the rim is the floor's own tone, not a sheet of paper
+    S.surU.uAmt.value = clamp(skin * 1.4) * (1 - ease.glide(invLerp(0.5, 1.5, e)));
     S.surround.visible = skin > 0.001; F.uTime.value = t; F.uLight.value = v.light; F.uBeat.value = beat;
     F.uSpotAmt.value = v.spotAmt * this.spotKeep; F.uKeyCol.value.copy(this.key);
     F.uBeatN.value = beatN; F.uBeatPh.value = bp; F.uGrid.value = v.snap * v.light;
