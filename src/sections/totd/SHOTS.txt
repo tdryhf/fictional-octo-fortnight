@@ -1,0 +1,34 @@
+# <section> <step> <seconds> <name>
+# Round for the dawn entry, string exit, tag and copier fixes. Full list is kept below, commented.
+totd 0 0.05 totd-0-dawn
+totd 0 1.2 totd-0-dawn-spread
+totd 0 3.5 totd-0-title
+totd 2 3.5 totd-2-flood
+totd 3 5.2 totd-3-final-line
+roleplay 2 4.0 roleplay-2-hold
+roleplay 2 5.2 roleplay-2-swing
+roleplay 2 7.0 roleplay-2-rest
+# Stills to check for the Thought of the Day and Role Play sections.
+# <section> <step> <seconds into the step> <name>
+# totd 0 0.4 totd-0-flare
+# totd 0 1.5 totd-0-dolly
+# totd 0 3.5 totd-0-title
+# totd 1 1.5 totd-1-writing
+# totd 1 3.6 totd-1-stamped
+# totd 2 1.2 totd-2-first-copies
+# totd 2 3.5 totd-2-flood
+# totd 2 6.0 totd-2-field
+# totd 2 9.0 totd-2-lost
+# totd 3 1.0 totd-3-lights-dying
+# totd 3 3.0 totd-3-rising
+# totd 3 5.2 totd-3-final-line
+# totd 3 7.0 totd-3-settled
+# roleplay 0 0.3 roleplay-0-cracks
+# roleplay 0 1.0 roleplay-0-flipping
+# roleplay 0 1.8 roleplay-0-flip-mid
+# roleplay 0 3.5 roleplay-0-labels-hanging
+# roleplay 1 1.2 roleplay-1-curtain-lamp
+# roleplay 1 2.5 roleplay-1-title
+# roleplay 1 4.5 roleplay-1-settled
+# roleplay 2 1.0 roleplay-2-strings-snap
+# roleplay 2 4.0 roleplay-2-hold

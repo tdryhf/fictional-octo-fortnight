@@ -1,0 +1,9 @@
+/* Thought of the Day: the one line of DOM text (the copier beat's caption). */
+.totd-cap { position: absolute; left: 0; right: 0; bottom: 8.5vh; display: flex; justify-content: center; gap: 2.6em;
+  font: 700 3.4vh var(--mono); letter-spacing: .42em; text-transform: uppercase; color: var(--paper); }
+.totd-cap span { opacity: 0; transform: translateY(1.2vh); filter: blur(6px);
+  transition: opacity .9s var(--silk), transform 1.2s var(--silk), filter .9s var(--silk); }
+.totd-cap.on span { opacity: .82; transform: none; filter: none; }
+.totd-cap.on span:nth-child(2) { transition-delay: .35s; color: #cfcac2; }
+.totd-cap.on span:nth-child(3) { transition-delay: .7s; color: #a19c95; }
+.totd-cap span { transition-delay: 0s; }
