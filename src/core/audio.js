@@ -8,7 +8,16 @@ export class ShowAudio {
     Object.assign(this.limiter, {});
     this.limiter.threshold.value = -6; this.limiter.knee.value = 6; this.limiter.ratio.value = 12;
     this.limiter.attack.value = 0.003; this.limiter.release.value = 0.2;
-    this.master.connect(this.limiter).connect(this.ac.destination);
+    // The compressor lets fast attacks through, so a soft clipper after it keeps every
+    // transient under about -0.5 dBFS (hall speakers click on overs). Linear below 0.75.
+    this.clip = this.ac.createWaveShaper();
+    const N = 4096, c = new Float32Array(N), K = 0.75, H = 0.94 - K;
+    for (let i = 0; i < N; i++) {
+      const x = (i / (N - 1)) * 2 - 1, a = Math.abs(x);
+      c[i] = Math.sign(x) * (a <= K ? a : K + H * Math.tanh((a - K) / H));
+    }
+    this.clip.curve = c; this.clip.oversample = '2x';
+    this.master.connect(this.limiter).connect(this.clip).connect(this.ac.destination);
     this.master.gain.value = 0.9;
     this.buses = new Map();
     this.muted = false;
