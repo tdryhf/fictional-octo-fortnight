@@ -34,7 +34,9 @@ Each folder's `index.js` default-exports a class extending `Section` (`src/core/
 ## The section interface (src/core/section.js)
 - `static id`, `static title`; `this.scene`, `this.camera`, `this.steps` (click-stops), `this.post` (bloom/tone/grain overrides, see `core/post.js`).
 - `async load()` build everything heavy (runs once at boot, all sections in parallel).
-- `enter(from)` start. `from = { id, tex, state }`: `tex` is the previous section's **last frame** (THREE.Texture, sRGB, full screen),
+- `enter(from)` start. `from = { id, tex, raw, state }`: `tex` is the previous section's **last frame**, full screen, in **linear light**
+  (use it as a normal map, or sample it in a shader and output as-is: post's grade re-encodes it to exactly the frame shown).
+  `raw` is the same frame as display-referred sRGB bytes (decode yourself if you use it).
   `state` is what the previous `leave()` returned. Both are `null` on a dev jump or when going back: always handle that.
   `from.tex` is overwritten at the next hand-off; copy it if you need it longer than your entry.
 - `setStep(i, instant)` click-stop i; `instant` = jump to that step's settled state (used going back).
