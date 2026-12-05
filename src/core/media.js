@@ -3,12 +3,7 @@
 import * as THREE from 'three';
 
 export const MEDIA = {
-  'title-loop': { src: 'media/title-loop.mp4', loop: true },   // 12 s bronze letterpress loop with its soundtrack
-  'film': { src: 'media/film.mp4', loop: true },               // BUILT DIFFERENT, 58 s, 960x540, loops seamlessly
-  'totd-1': { src: 'media/totd-1.mp4' },                       // Thought of the Day beat 1 (title), 6 s
-  'totd-2': { src: 'media/totd-2.mp4' },                       // beat 2 (ORIGINAL), 9 s
-  'totd-3': { src: 'media/totd-3.mp4' },                       // beat 3 (the copier), 15 s
-  'totd-4': { src: 'media/totd-4.mp4' },                       // beat 4 (DON'T DIE A COPY), 12.5 s
+  // Sections load their own media from public/media/<section>/; nothing is registered here at the moment.
 };
 
 export class Media {
