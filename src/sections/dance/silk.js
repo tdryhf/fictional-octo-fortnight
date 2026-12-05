@@ -157,6 +157,8 @@ void main(){
   float a = uOpacity;
   if (isFree) a *= smoothstep(0.0, 0.15, vS) * smoothstep(1.0, 0.7, vS) * 0.85 * (1.0 - smoothstep(0.0, 0.5, uSnap));
   if (uFlip < 0.0) { col *= 0.35; a *= 0.55 * smoothstep(-2.2, 0.0, vWP.y); }
+  // a faded-out trail must not write depth (it would punch holes in the dancer)
+  if (a < 0.004) discard;
   gl_FragColor = vec4(col, a);
   #include <colorspace_fragment>
 }

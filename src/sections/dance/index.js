@@ -1,5 +1,6 @@
 // DANCE: THEN & NOW (task 4)
-// Seam 6 in: the band's cream drumhead (filling the screen, square-on) becomes this dance floor
+// Seam 6 in: frame 0 redraws the band's last frame in this scene (cream drumhead square-on, its bronze
+// ring 0.8 of the screen high, which is this floor's rim ring); the cream beyond it draws in to the floor
 // seen from above; the camera pulls up into a three-quarter view while a skirt of silk, laid out
 // flat on the floor, rises into a spinning flare: a dancer drawn only in cloth.
 // Steps: THEN (Kathak, bronze silk, one warm overhead light) → BRIDGE (retro Bollywood: the mirror
@@ -8,11 +9,11 @@
 // to Thank You, where they become sky lanterns. Silent: the dance music is live.
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
-import { clamp, lerp, damp, ease, invLerp, screenQuad } from '../../core/util.js';
+import { clamp, lerp, damp, ease, invLerp } from '../../core/util.js';
 import { makeSilk } from './silk.js';
 import { makeDancer } from './dancer.js';
-import { makeStage, FLOOR_R, SPOTS } from './stage.js';
-import { Reveal, FROM_FRAG } from './fx.js';
+import { makeStage, FLOOR_R, SPOTS, RING_K } from './stage.js';
+import { Reveal } from './fx.js';
 import './dance.css';
 
 const KEY = [new THREE.Color(1.0, 0.78, 0.52), new THREE.Color(1.0, 0.6, 0.52), new THREE.Color(0.86, 0.93, 1.0)];
@@ -24,9 +25,10 @@ const BODY = [new THREE.Color(0.07, 0.035, 0.022), new THREE.Color(0.075, 0.03, 
 const RIM = [new THREE.Color(1.0, 0.78, 0.5), new THREE.Color(1.0, 0.66, 0.6), new THREE.Color(0.82, 0.92, 1.0)];
 const BPM = 95;
 const BG = [new THREE.Color(0x070504), new THREE.Color(0x0a0507), new THREE.Color(0x05070a)];
-// camera height at which the drumhead's diameter exactly fills the screen height (fov 40)
-const TOP_H = FLOOR_R / Math.tan(THREE.MathUtils.degToRad(20));
-const POST = { bloom: 0.6, bloomRadius: 0.6, bloomThreshold: 0.86, toneMap: 1, exposure: 1.05, vignette: 0.34, grain: 0.03 };
+const TAN20 = Math.tan(THREE.MathUtils.degToRad(20));   // half the vertical fov (40)
+const POST = { bloom: 0.6, bloomRadius: 0.6, bloomThreshold: 0.86, toneMap: 1, exposure: 1.05, vignette: 0.34, grain: 0.03, saturation: 1 };
+// the band hands over with its grade switched off, except its saturation
+const POST_IN = { bloom: 0, toneMap: 0, exposure: 1, vignette: 0, grain: 0, saturation: 0.9 };
 
 export default class Dance extends Section {
   static id = 'dance';
@@ -66,17 +68,6 @@ export default class Dance extends Section {
     this.lift.frustumCulled = false; this.lift.renderOrder = 5; this.lift.visible = false;
     this.scene.add(this.lift);
 
-    // the band's last frame, dissolving into the identical drumhead underneath
-    this.fromMat = new THREE.ShaderMaterial({
-      uniforms: { tPrev: { value: null }, uMix: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      // from.raw holds the previous section's graded, display-referred (sRGB) pixels: decode to linear,
-      // and the grade's own sRGB encode (with toneMap 0 while it shows) gives back exactly that frame
-      fragmentShader: FROM_FRAG,
-      transparent: true, depthTest: false, depthWrite: false,
-    });
-    this.fromQuad = screenQuad(this.fromMat); this.fromQuad.renderOrder = 99; this.fromQuad.visible = false;
-    this.scene.add(this.fromQuad);
 
     this.v = { snap: 0, era: 0, spin: 0, spinSpeed: ERA_SPIN[0], flare: ERA_FLARE[0], ballY: 11, spotAmt: 0, light: 1, beatAmt: 0 };
     this.target = { era: 0, ballY: 11, spotAmt: 0 };
@@ -121,12 +112,17 @@ export default class Dance extends Section {
     this.leaving = false; this.spotKeep = 1;
     this.v.light = 1; this.liftU.uAmt.value = 0; this.lift.visible = false;
     this.root.classList.remove('out');
-    this.v.spin = 0; this.v.snap = 0; this.v.era = 0; this.v.ballY = 11; this.v.spotAmt = 0;
+    this.v.spin = 0; this.v.snap = 0; this.v.era = 0; this.v.ballY = 14; this.v.spotAmt = 0;
+    // seam 6: frame 0 is the band's last frame, drawn by this scene: the cream drumhead square-on,
+    // its bronze ring 0.8 of the screen high. That ring is this floor's rim ring.
+    const dh = (from && from.state && from.state.drumhead) || {};
+    const F = this.stage.floorU;
+    F.uCream.value.set(dh.cream || '#e9dfc8'); F.uBronze.value.set(dh.bronze || '#a8773a');
+    this.ringDia = dh.ringDiameterOfScreenHeight || 0.8;
+    // (0.9984: the band draws its ring on a 1024 canvas, which lands it about half a texel wide of 0.8 H)
+    this.H0 = (FLOOR_R * RING_K) / (this.ringDia * TAN20) * 0.9984;
+    Object.assign(this.post, POST, POST_IN); this.postDone = false;
     this.rTitle.set(false, true); this.showEra(-1, true);
-    this.hasFrom = !!(from && from.raw);
-    this.fromQuad.visible = this.hasFrom;
-    this.fromMat.uniforms.tPrev.value = this.hasFrom ? from.raw : null;
-    this.fromMat.uniforms.uMix.value = this.hasFrom ? 1 : 0;
     this.entry = 0;
     this.setStep(0, false);
   }
@@ -135,14 +131,15 @@ export default class Dance extends Section {
     this.step = i;
     this.target.era = i;
     // the mirror ball belongs to the retro era: it comes down for BRIDGE and goes back up for NOW
-    this.target.ballY = i === 1 ? 5.0 : 11;
+    this.target.ballY = i === 1 ? 5.0 : 14;
     this.target.spotAmt = i === 1 ? 1 : 0;
     if (instant) {
       this.entry = 99;
       Object.assign(this.v, { snap: i === 2 ? 1 : 0, era: i, ballY: this.target.ballY, spotAmt: this.target.spotAmt, spinSpeed: ERA_SPIN[i], flare: ERA_FLARE[i] });
       this.key.copy(KEY[i]); this.cone.copy(CONE[i]); this.scene.background.copy(BG[i]);
       this.dancer.uniforms.uBody.value.copy(BODY[i]); this.dancer.uniforms.uRimCol.value.copy(RIM[i]);
-      this.fromQuad.visible = false;
+      this.stage.surround.visible = false;
+      Object.assign(this.post, POST); this.postDone = true;
       this.rTitle.set(false, true);
       this.showEra(i, true);
       this.root.classList.toggle('now', i === 2);
@@ -158,18 +155,15 @@ export default class Dance extends Section {
     const e = this.entry;
 
     // ---- entry choreography (seam 6) ----
-    const skin = 1 - ease.glide(invLerp(0.5, 2.8, e));           // calfskin → lacquered floor
-    const rise = ease.glide(invLerp(1.0, 4.6, e));               // camera pulls up and tilts
+    const skin = 1 - ease.glide(invLerp(0.9, 3.2, e));           // calfskin → lacquered floor
+    const rise = ease.glide(invLerp(0.3, 4.6, e));               // camera pulls up and tilts
     const morph = ease.silk(invLerp(1.9, 5.2, e));               // silk lifts off the floor
-    if (this.fromQuad.visible) {
-      const m = 1 - ease.silk(invLerp(0.05, 0.85, e));
-      this.fromMat.uniforms.uMix.value = m;
-      // the band's frame is already graded: grade nothing on top of it while it shows
-      const k = 1 - m;
-      this.post.toneMap = POST.toneMap * k; this.post.bloom = POST.bloom * k; this.post.vignette = POST.vignette * k;
-      this.post.exposure = lerp(1, POST.exposure, k); this.post.grain = POST.grain * k;
-      if (m <= 0.001) { this.fromQuad.visible = false; Object.assign(this.post, POST); }
-    }
+    const draw = ease.glide(invLerp(0.35, 2.6, e));              // the cream surround draws in to the floor
+    if (e < 3.2) {
+      // the grade comes in with the pull-back, not with a dissolve
+      const k = ease.glide(invLerp(0.3, 3.0, e));
+      for (const key of Object.keys(POST_IN)) this.post[key] = lerp(POST_IN[key], POST[key], k);
+    } else if (!this.postDone) { Object.assign(this.post, POST); this.postDone = true; }
     if (e < 7.5) {
       this.rTitle.set(e > 2.9 && e < 6.2);
       if (e > 6.4) this.showEra(this.step, false);
@@ -202,16 +196,18 @@ export default class Dance extends Section {
     // ---- uniforms ----
     U.uTime.value = t; U.uMorph.value = morph; U.uSpin.value = v.spin; U.uFlare.value = v.flare * (0.94 + beat * 0.06);
     U.uEra.value = v.era; U.uLight.value = v.light; U.uKeyCol.value.copy(this.key);
-    U.uOpacity.value = clamp(invLerp(1.4, 2.6, e));
+    U.uOpacity.value = clamp(invLerp(1.8, 3.0, e));
     U.uSnap.value = v.snap; U.uBeat.value = beat;
     D.uKeyCol.value.copy(this.key); D.uLight.value = v.light;
     // the dancer rises out of the silk's waistband as the skirt lifts; its reflection fades out in NOW,
     // where the camera is too low for a floor mirror to read
     const sink = (1 - ease.glide(invLerp(2.9, 5.0, e))) * 2.0;
-    D.uOpacity.value = 1; D.uClipY.value = sink > 0.01 ? 2.25 : -10; D.uMirror.value = 1 - nowAmt;
+    D.uOpacity.value = 1; D.uClipY.value = sink > 0.01 ? 2.25 : -10; D.uMirror.value = (1 - nowAmt) * clamp(1 - sink);
     this.dancer.bellU.uTime.value = t;
     const F = S.floorU;
-    F.uSkin.value = skin; F.uEra.value = v.era; F.uTime.value = t; F.uLight.value = v.light; F.uBeat.value = beat;
+    F.uSkin.value = skin; F.uMottle.value = ease.glide(invLerp(0.6, 2.4, e)); F.uEra.value = v.era;
+    S.surU.uR.value = lerp(60, FLOOR_R * 1.01, draw); S.surU.uSoft.value = lerp(6, 0.25, draw); S.surU.uAmt.value = clamp(skin * 1.4);
+    S.surround.visible = skin > 0.001; F.uTime.value = t; F.uLight.value = v.light; F.uBeat.value = beat;
     F.uSpotAmt.value = v.spotAmt * this.spotKeep; F.uKeyCol.value.copy(this.key);
     F.uBeatN.value = beatN; F.uBeatPh.value = bp; F.uGrid.value = v.snap * v.light;
     S.coneU.uOpacity.value = (1 - skin) * v.light * (1 - 0.45 * clamp(v.era - 1)); S.coneU.uCol.value.copy(this.cone);
@@ -227,7 +223,7 @@ export default class Dance extends Section {
     // ---- camera: straight down at the drumhead → three-quarter view with a slow orbit ----
     // NOW drops low, close to the floor, looking up at the dancer, and hits on the beat
     const elev = lerp(Math.PI / 2 - 0.0008, THREE.MathUtils.degToRad(lerp(15, 3.5, nowAmt)), rise);
-    const dist = lerp(TOP_H, lerp(11.6, 9.9, nowAmt) - hit * 0.4, rise);
+    const dist = lerp(this.H0 || 11, lerp(11.6, 9.9, nowAmt) - hit * 0.4, rise);
     const az = 0.15 * Math.sin(t * 0.07) + rise * (0.22 + t * 0.018);
     const ty = lerp(0, lerp(1.95, 1.75, nowAmt), rise);
     this.dancer.pose(v.era, v.spin, beatN, bp, az, sink);

@@ -5,9 +5,14 @@ import { rng } from '../../core/util.js';
 
 export const FLOOR_R = 3.3;
 export const SPOTS = 30;
+// the rim ring's radius (of FLOOR_R) and its half-width (of its radius): the band's drumhead ring
+// is drawn at radius 0.19 of its texture with a line 0.006 wide, so half-width / radius = 0.003 / 0.19
+export const RING_K = 0.97;
+export const RING_HALF = 0.003 / 0.19;
 
 const FLOOR_FRAG = /* glsl */`
-uniform float uSkin, uEra, uTime, uLight, uBeat, uSpotAmt, uBeatN, uBeatPh, uGrid;
+uniform float uSkin, uEra, uTime, uLight, uBeat, uSpotAmt, uBeatN, uBeatPh, uGrid, uMottle, uRingR, uRingW;
+uniform vec3 uCream, uBronze;
 uniform vec3 uSpots[${SPOTS}];
 uniform vec3 uKeyCol;
 varying vec2 vP; varying vec3 vWP;
@@ -20,8 +25,8 @@ void main(){
   float R = ${FLOOR_R.toFixed(2)};
   float eB = smoothstep(0.4, 1.0, uEra) * (1.0 - smoothstep(1.4, 2.0, uEra));
   float eC = smoothstep(1.4, 2.0, uEra);
-  // the drumhead: cream calfskin, mottled, a little darker at the edge
-  vec3 skin = vec3(0.93,0.87,0.74) * (0.9 + 0.12*fbm(vP*3.0)) * (1.0 - 0.25*smoothstep(0.6*R, R, r));
+  // the drumhead: exactly the band's cream at first, then a little calfskin mottle as the camera rises
+  vec3 skin = uCream * mix(1.0, (0.9 + 0.12*fbm(vP*3.0)) * (1.0 - 0.25*smoothstep(0.6*R, R, r)), uMottle);
   // the stage: dark lacquer with fine rings and a 24-fold inlay (a quiet mandala)
   float grain = fbm(vec2(r*14.0, ang*2.0));
   vec3 lac = vec3(0.045,0.032,0.024) * (0.75 + 0.5*grain);
@@ -42,11 +47,14 @@ void main(){
   graph += vec3(1.0, 0.97, 0.92) * tile * lit * decay * 0.5 * uGrid * smoothstep(R*0.97, R*0.9, r);
   stage = mix(stage, graph, eC);
   vec3 c = mix(stage, skin, uSkin);
-  // the bronze hoop: the drum's counter-hoop becomes the floor's inlay rim
-  float hoop = smoothstep(0.03, 0.0, abs(r - R*0.985) - 0.025);
-  float hoop2 = smoothstep(0.008, 0.0, abs(r - R*0.94) - 0.004);
-  vec3 hoopCol = mix(bronze, vec3(0.75,0.88,1.0), eC);
-  c = mix(c, hoopCol * (0.5 + 0.3*uLight) * (1.0 - 0.3*eC), hoop) + hoopCol*hoop2*0.6*(1.0-uSkin);
+  // the drum's bronze ring IS the floor's rim ring: same place, same width, it never fades
+  // its edges as soft as the band's texture-drawn line (about 0.37 of the half-width each side)
+  float px = max(max(fwidth(r), 0.74*uRingW), 1e-4);
+  float hoop = clamp(0.5 - (abs(r - uRingR) - uRingW) / px, 0.0, 1.0);
+  float hoop2 = smoothstep(0.008, 0.0, abs(r - R*0.92) - 0.004);
+  vec3 hoopCol = mix(uBronze, vec3(0.75,0.88,1.0), eC);
+  vec3 ringCol = mix(hoopCol * (0.75 + 0.35*uLight) * (1.0 - 0.3*eC), uBronze, uSkin);
+  c = mix(c, ringCol, hoop) + hoopCol*hoop2*0.6*(1.0-uSkin);
   // the overhead pool of light
   float pool = exp(-r*r*0.45);
   c += (1.0 - uSkin) * uKeyCol * pool * 0.22 * uLight;
@@ -65,6 +73,8 @@ export function makeStage() {
     uSkin: { value: 1 }, uEra: { value: 0 }, uTime: { value: 0 }, uLight: { value: 1 }, uBeat: { value: 0 }, uSpotAmt: { value: 0 }, uBeatN: { value: 0 }, uBeatPh: { value: 0 }, uGrid: { value: 0 },
     uSpots: { value: Array.from({ length: SPOTS }, () => new THREE.Vector3()) },
     uKeyCol: { value: new THREE.Color(1.0, 0.8, 0.56) },
+    uMottle: { value: 0 }, uRingR: { value: FLOOR_R * RING_K }, uRingW: { value: FLOOR_R * RING_K * RING_HALF },
+    uCream: { value: new THREE.Color('#e9dfc8') }, uBronze: { value: new THREE.Color('#a8773a') },
   };
   const floor = new THREE.Mesh(new THREE.CircleGeometry(FLOOR_R * 1.03, 160), new THREE.ShaderMaterial({
     uniforms: floorU, transparent: true, depthWrite: false,
@@ -75,6 +85,20 @@ export function makeStage() {
   // the floor is a little see-through so the silk's reflection shows in the lacquer
   floor.material.uniforms.uSkin = floorU.uSkin;
   group.add(floor);
+
+  // the cream beyond the drumhead: fills the screen at first, then draws in to the floor's edge
+  // (and darkens with the skin) as the camera rises, so the surround falls to black
+  const surU = { uCream: floorU.uCream, uR: { value: 60 }, uSoft: { value: 1 }, uAmt: { value: 1 } };
+  const surround = new THREE.Mesh(new THREE.CircleGeometry(60, 96), new THREE.ShaderMaterial({
+    uniforms: surU, transparent: true, depthWrite: false,
+    vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `uniform vec3 uCream; uniform float uR, uSoft, uAmt; varying vec2 vP;
+      void main(){ float a = (1.0 - smoothstep(uR - uSoft, uR, length(vP))) * uAmt; gl_FragColor = vec4(uCream, a);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  surround.rotation.x = -Math.PI / 2; surround.position.y = -0.003; surround.renderOrder = 0;
+  group.add(surround);
 
   // overhead cone of light
   const coneU = { uOpacity: { value: 1 }, uCol: { value: new THREE.Color(1.0, 0.86, 0.66) } };
@@ -176,5 +200,5 @@ export function makeStage() {
     beams.instanceMatrix.needsUpdate = true; beams.geometry.attributes.aI.needsUpdate = true;
   }
 
-  return { group, floor, floorU, cone, coneU, dust, dustU, ball, ballMesh, ballMat, glintU, beams, beamU, spots, updateSpots };
+  return { group, floor, floorU, surround, surU, cone, coneU, dust, dustU, ball, ballMesh, ballMat, glintU, beams, beamU, spots, updateSpots };
 }
