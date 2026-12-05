@@ -16,14 +16,21 @@ import { Music, BEAT, BAR } from './music.js';
 import { canvasTex } from './materials.js';
 import './band.css';
 
-const STAMPS = {
-  guitar: ['ROCK IS', 'FOR BOYS'],
-  keys: ['MUSIC IS', 'JUST A HOBBY'],
-  mic: ['BOYS', "DON'T SING"],
-  drums: ['GIRLS', "DON'T DRUM"],
-  wall: ['STAY IN', 'YOUR LANE'],
-};
-const STEREO = { guitar: 'Rock is for boys', keys: 'Music is just a hobby', mic: "Boys don't sing", drums: "Girls don't drum" };
+// The myths and the wall stamp live in content.band (myths, stamp); these are only fallbacks.
+const MYTHS = { guitar: 'Rock is for boys', keys: 'Music is just a hobby', mic: "Boys don't sing", drums: "Girls don't drum" };
+const WALL_STAMP = 'Stay in your lane';
+/** Split a phrase into the two stamped lines that balance best: "Music is just a hobby" -> MUSIC IS / JUST A HOBBY */
+function stampLines(text) {
+  const w = String(text).toUpperCase().trim().split(/\s+/);
+  if (w.length < 2) return [w.join(' ')];
+  let best = null;
+  for (let i = 1; i < w.length; i++) {
+    const a = w.slice(0, i).join(' '), b = w.slice(i).join(' ');
+    const score = Math.max(a.length, b.length);
+    if (!best || score < best.score) best = { score, lines: [a, b] };
+  }
+  return best.lines;
+}
 
 const STAGE = new THREE.Vector3(0, 0, -40);
 const STAGE_TOP = 0.18;
@@ -55,6 +62,7 @@ export default class Band extends Section {
 
   constructor(ctx) {
     super(ctx);
+    this.leaveFade = 1;
     this.steps = 5;
     this.post = { bloom: 0.6, bloomThreshold: 0.78, bloomRadius: 0.6, saturation: 0.9, vignette: 0.34, grain: 0.04, exposure: 1, toneMap: 1 };
     this.camera.near = 0.02; this.camera.far = 140; this.camera.updateProjectionMatrix();
@@ -125,7 +133,7 @@ export default class Band extends Section {
       if (d.key === 'guitar') max.z = 0.82;  // deep: the entry camera starts inside it
       const W = max.x - min.x, H = max.y - min.y;
       const mould = buildMould({
-        min, max, thick: 0.05, density: d.key === 'drums' ? 22 : 34, seed: 11 + i * 7, stamp: STAMPS[d.key],
+        min, max, thick: 0.05, density: d.key === 'drums' ? 22 : 34, seed: 11 + i * 7, stamp: stampLines(this.myth(d.key)),
         power: d.key === 'drums' ? 1.4 : 1,
         stampRect: [0, H * 0.12, Math.min(W * 0.92, H * 1.5), Math.min(W * 0.92, H * 1.5) * 0.5],
       });
@@ -167,7 +175,7 @@ export default class Band extends Section {
 
     // the back wall: one big mould, stamped, that breaks to daylight
     this.wall = buildMould({
-      min: V(-10, 0, WALL_Z - 0.2), max: V(10, 9, WALL_Z), thick: 0.22, density: 1.6, seed: 91, stamp: STAMPS.wall,
+      min: V(-10, 0, WALL_Z - 0.2), max: V(10, 9, WALL_Z), thick: 0.22, density: 1.6, seed: 91, stamp: stampLines(this.ctx.content.band?.stamp || WALL_STAMP),
       faces: ['front'], power: 4.5, bigStamp: true, focus: [0, -0.8], stampRect: [0, 0.35, 13, 4.6],
     });
     this.wall.uniforms.uGravity.value = 3.2;
@@ -242,6 +250,13 @@ export default class Band extends Section {
     this.plain.position.set(0, 0.29, 0.234);
     this.plain.visible = false;
     drums.inst.group.add(this.plain);
+    // a cream collar past the head's edge that only fades in for the last instants of the dive,
+    // so the shell's rim never flashes at the frame edges before the head fills the screen
+    this.collarMat = new THREE.MeshBasicMaterial({ color: HEAD_CREAM, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
+    this.collar = new THREE.Mesh(new THREE.RingGeometry(0.279, 0.5, 96, 1), this.collarMat);
+    this.collar.position.set(0, 0.29, 0.27); this.collar.renderOrder = 2;
+    this.collar.visible = false;
+    drums.inst.group.add(this.collar);
     this.kickCenter = V(0, 0.29, 0.234);
 
     // DOM
@@ -250,13 +265,13 @@ export default class Band extends Section {
     layer.className = 'band-layer';
     const cards = this.items.map((it, i) => `
       <div class="band-card" data-i="${i}">
-        <div class="myth"><span>${esc(STEREO[it.d.key])}</span></div>
+        <div class="myth"><span>${esc(this.myth(it.d.key))}</span></div>
         <div class="role">${esc(it.member.role || it.d.key)}</div>
         <div class="name">${esc(it.member.name || '')}</div>
       </div>`).join('');
     layer.innerHTML = `${cards}
       <div class="band-title"><div class="kick">${esc(c.name || 'The Band')} · Class 8I</div>
-        <div class="song">${esc(c.song || 'Break the Mould')}</div><div class="by">An original song</div></div>
+        <div class="song">${esc(c.song || 'Break the Mould')}</div></div>
       <div class="band-tag">${esc(c.tagline || '')}</div>
       <div class="band-hint">Scroll to meet the band</div>`;
     this.el.appendChild(layer);
@@ -323,7 +338,8 @@ export default class Band extends Section {
     this.music.setOld(1, 0.01);
     this.finaleT = Infinity; this.dayV = 0;
     this.wall.set(0, 0);
-    this.plain.visible = false; this.plainMat.opacity = 0;
+    this.plain.visible = false; this.plainMat.opacity = 0; this.leaveFade = 1;
+    this.collar.visible = false; this.collarMat.opacity = 0;
     this.cardEls.forEach((e) => e.classList.remove('on'));
     this.titleEl.classList.remove('on'); this.tagEl.classList.remove('on'); this.hintEl.classList.remove('on');
   }
@@ -443,7 +459,7 @@ export default class Band extends Section {
       it.head += (headTarget - it.head) * (1 - Math.exp(-dt * (finale ? 0.9 : 1.4)));
       const u = it.thread.mat.uniforms;
       u.uHead.value = it.head; u.uTime.value = t; u.uLevel.value = it.level;
-      u.uOpacity.value = smooth(invLerp(it.breakAt + 0.2, it.breakAt + 1.2, t));
+      u.uOpacity.value = smooth(invLerp(it.breakAt + 0.2, it.breakAt + 1.2, t)) * this.leaveFade;
       // float
       if (!finale) {
         it.lift.position.y = 0.05 + Math.sin(t * 0.7 + k * 1.7) * 0.025;
@@ -494,7 +510,7 @@ export default class Band extends Section {
       this.post.vignette = lerp(0.34, 0.12, day);
     }
     this.motes.material.uniforms.uTime.value = t;
-    this.motes.material.uniforms.uI.value = 1 - day * 0.6;
+    this.motes.material.uniforms.uI.value = (1 - day * 0.6) * this.leaveFade;
 
 
     // cards
@@ -508,6 +524,8 @@ export default class Band extends Section {
 
     if (!this.leaving) this.updateCamera(t, et, ft);
   }
+
+  myth(key) { return this.ctx.content.band?.myths?.[key] || MYTHS[key]; }
 
   /** A point on the high-E string over the body, the body's normal, and the across-strings axis. */
   entryAnchor() {
@@ -586,7 +604,9 @@ export default class Band extends Section {
     this.layer.classList.add('fade-all');
     const drums = this.items[3];
     if (drums.breakAt === Infinity || this.time < drums.breakAt + 1.45) { drums.breakAt = this.time - 2; drums.mould.set(1, 0); }
-    await this.ctx.anim(0.3, () => {});
+    // threads and motes clear off the wall before the dive
+    await this.ctx.anim(0.3, (k) => { this.leaveFade = 1 - k; });
+    this.leaveFade = 0;
     const cam = this.camera;
     drums.inst.group.updateWorldMatrix(true, false);
     const c = drums.inst.group.localToWorld(this.kickCenter.clone());
@@ -597,14 +617,15 @@ export default class Band extends Section {
     const q1 = new THREE.Quaternion().setFromRotationMatrix(m);
     const p0 = cam.position.clone(), q0 = cam.quaternion.clone();
     const post0 = { ...this.post };
-    this.plain.visible = true;
+    this.plain.visible = true; this.collar.visible = true;
     await this.ctx.anim(1.2, (k) => {
       // ride in on an arc so the head grows square-on rather than sliding in sideways
       const a = smoother(k);
       cam.position.lerpVectors(p0, p1, a);
       const lift = Math.sin(Math.PI * a) * 0.25; cam.position.y += lift * (1 - a);
       cam.quaternion.slerpQuaternions(q0, q1, smoother(Math.min(1, k * 1.15)));
-      this.plainMat.opacity = smooth(invLerp(0.55, 0.95, k));
+      this.plainMat.opacity = smooth(invLerp(0.5, 0.85, k));
+      this.collarMat.opacity = smooth(invLerp(0.72, 0.9, k));
       this.post.vignette = lerp(post0.vignette, 0, smooth(invLerp(0.4, 1, k)));
       this.post.grain = lerp(post0.grain, 0, smooth(invLerp(0.4, 1, k)));
       this.post.bloom = lerp(post0.bloom, 0, smooth(invLerp(0.5, 1, k)));
