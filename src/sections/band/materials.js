@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Shared physical palette: lead, bronze, ink, cream, oxblood. No neon.
+// Shared palette (Standard everywhere; only the guitar body keeps a clear coat): lead, bronze, ink, cream, oxblood. No neon.
 export const PALETTE = {
   ink: new THREE.Color('#0b0a09'),
   cream: new THREE.Color('#efe6d2'),
@@ -18,17 +18,17 @@ function once(key, make) {
 }
 
 export const M = {
-  chrome: () => once('chrome', () => new THREE.MeshPhysicalMaterial({ color: '#d9d6d0', metalness: 1, roughness: 0.12 })),
-  satin: () => once('satin', () => new THREE.MeshPhysicalMaterial({ color: '#b9b4ab', metalness: 1, roughness: 0.38 })),
-  brass: () => once('brass', () => new THREE.MeshPhysicalMaterial({ color: PALETTE.brass, metalness: 1, roughness: 0.28 })),
-  bronze: () => once('bronze', () => new THREE.MeshPhysicalMaterial({ color: PALETTE.bronze, metalness: 1, roughness: 0.34 })),
-  lacquerBlack: () => once('lacquerBlack', () => new THREE.MeshPhysicalMaterial({ color: '#0d0c0c', metalness: 0, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 })),
-  oxblood: () => once('oxblood', () => new THREE.MeshPhysicalMaterial({ color: '#5a1216', metalness: 0.2, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, sheen: 0.4, sheenColor: new THREE.Color('#ff8a6a') })),
-  ivory: () => once('ivory', () => new THREE.MeshPhysicalMaterial({ color: '#ece2cc', roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.2 })),
-  ebony: () => once('ebony', () => new THREE.MeshPhysicalMaterial({ color: '#141210', roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.1 })),
+  chrome: () => once('chrome', () => new THREE.MeshStandardMaterial({ color: '#d9d6d0', metalness: 1, roughness: 0.12 })),
+  satin: () => once('satin', () => new THREE.MeshStandardMaterial({ color: '#b9b4ab', metalness: 1, roughness: 0.38 })),
+  brass: () => once('brass', () => new THREE.MeshStandardMaterial({ color: PALETTE.brass, metalness: 1, roughness: 0.28 })),
+  bronze: () => once('bronze', () => new THREE.MeshStandardMaterial({ color: PALETTE.bronze, metalness: 1, roughness: 0.34 })),
+  lacquerBlack: () => once('lacquerBlack', () => Object.assign(new THREE.MeshStandardMaterial({ color: '#0d0c0c', metalness: 0, roughness: 0.16 }), { userData: { env: true } })),
+  oxblood: () => once('oxblood', () => Object.assign(new THREE.MeshStandardMaterial({ color: '#5a1216', metalness: 0.2, roughness: 0.18 }), { userData: { env: true } })),
+  ivory: () => once('ivory', () => new THREE.MeshStandardMaterial({ color: '#ece2cc', roughness: 0.3 })),
+  ebony: () => once('ebony', () => new THREE.MeshStandardMaterial({ color: '#141210', roughness: 0.24 })),
   rubber: () => once('rubber', () => new THREE.MeshStandardMaterial({ color: '#151414', roughness: 0.85 })),
   head: () => once('head', () => new THREE.MeshStandardMaterial({ color: '#e7dcc4', roughness: 0.78 })),
-  rosewood: () => once('rosewood', () => new THREE.MeshPhysicalMaterial({ color: '#2a1710', roughness: 0.55, clearcoat: 0.3 })),
+  rosewood: () => once('rosewood', () => new THREE.MeshStandardMaterial({ color: '#2a1710', roughness: 0.5 })),
   cream: () => once('creamMat', () => new THREE.MeshStandardMaterial({ color: PALETTE.cream, roughness: 0.6 })),
 };
 

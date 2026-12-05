@@ -78,20 +78,22 @@ export default class Band extends Section {
     scene.background = NIGHT.clone();
     scene.fog = new THREE.FogExp2(NIGHT.clone(), 0.05);
     const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.32;
+    // reflections only where they read (metal and clear-coat); plaster, wood and heads light from
+    // the hemi and spots, which keeps the expensive environment lookups off most of the screen
+    this.envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose();
 
     this.hemi = new THREE.HemisphereLight('#ffe9c8', '#1a120c', 0.15);
     scene.add(this.hemi);
 
-    // floor: dark lacquered boards with a little roughness variation so the spots pool softly
+    // floor: dark lacquered boards with a little roughness variation so the spots pool softly. Its faint
+    // sheen is a cheap emissive grain rather than a room reflection (the reflection cost a third of the frame)
     const rough = canvasTex(256, 256, (g, W, H) => {
       g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, W, H);
       for (let i = 0; i < 2200; i++) { const v = 110 + Math.random() * 120 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 18, 1 + Math.random() * 2); }
     }, { srgb: false, repeat: true });
     rough.repeat.set(10, 24);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 90), new THREE.MeshStandardMaterial({ color: '#16110d', roughness: 0.62, roughnessMap: rough, metalness: 0 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 90), (this.floorMat = new THREE.MeshStandardMaterial({ color: '#16110d', roughness: 0.62, roughnessMap: rough, metalness: 0, emissive: '#2c2925', emissiveMap: rough, emissiveIntensity: 0 })));
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -22);
     scene.add(floor);
 
@@ -143,8 +145,9 @@ export default class Band extends Section {
       blob.rotation.x = -Math.PI / 2; blob.position.y = 0.004;
       holder.add(blob);
 
-      // key light from above-front, plus a faint visible beam
-      const spot = new THREE.SpotLight('#ffd2a0', 0, 9, 0.36, 0.75, 1.6);
+      // key light from above-front, plus a faint visible beam. The rig only marks where the light
+      // hangs; two pooled SpotLights are handed to whichever rigs matter this frame (see lights()).
+      const spot = new THREE.Object3D(); spot.target = new THREE.Object3D(); spot.intensity = 0;
       const focusY = inst.focus.y;
       spot.position.set(0.6, 4.2, 1.6);
       spot.target.position.set(0, focusY * 0.6, 0);
@@ -174,6 +177,11 @@ export default class Band extends Section {
 
 
     // the back wall: one big mould, stamped, that breaks to daylight
+    // two key lights shared by the four rigs (every SpotLight costs every lit pixel, so keep few)
+    this.pool = [0, 1].map(() => {
+      const l = new THREE.SpotLight('#ffd2a0', 0, 9, 0.36, 0.75, 1.6);
+      scene.add(l, l.target); return l;
+    });
     this.wall = buildMould({
       min: V(-10, 0, WALL_Z - 0.2), max: V(10, 9, WALL_Z), thick: 0.22, density: 1.6, seed: 91, stamp: stampLines(this.ctx.content.band?.stamp || WALL_STAMP),
       faces: ['front'], power: 4.5, bigStamp: true, focus: [0, -0.8], stampRect: [0, 0.35, 13, 4.6],
@@ -181,10 +189,7 @@ export default class Band extends Section {
     this.wall.uniforms.uGravity.value = 3.2;
     this.wall.set(0, 0);
     scene.add(this.wall.group);
-    this.wallWash = new THREE.SpotLight('#ffd9b0', 0, 30, 0.62, 0.9, 1.3);
-    this.wallWash.position.set(0, 6.5, -33);
-    this.wallWash.target.position.set(0, 4.2, WALL_Z);
-    scene.add(this.wallWash, this.wallWash.target);
+    // the wall's wash light is the second pool light, handed over at the start of the finale
 
 
     // daylight beyond the wall
@@ -283,6 +288,13 @@ export default class Band extends Section {
 
     // music
     this.music = new Music(this.ctx.audio, 'band');
+    this.envMats = new Set();
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m.isMeshStandardMaterial && (m.metalness >= 0.5 || m.clearcoat > 0 || m.userData.env)) { m.envMap = this.envTex; m.envMapIntensity = 0.32; m.needsUpdate = true; this.envMats.add(m); }
+      }
+    });
     await this.music.load();
     const route = { guitar: 0, keys: 1, choir: 2, drums: 3 };
     this.music.on((e) => {
@@ -384,6 +396,43 @@ export default class Band extends Section {
     this.music.endAt = this.music.nextBar(t + F.burst) + 2 * BAR;
   }
 
+  /** Hand the two pooled key lights to the rigs that matter: on the walk, the brightest rigs ahead of
+   *  the camera; in the finale, one becomes a wide stage key while the other lets the drums' light go. */
+  lights(finale, ft) {
+    const cam = this.camera.position;
+    const ranked = this.items.map((it) => {
+      const front = it.holder.position.z < cam.z + 1.2 ? 1 : 0.04;
+      const d2 = it.holder.position.distanceToSquared(cam);
+      return { it, score: it.spot.intensity * front / (1 + 0.02 * d2) };
+    }).sort((a, b) => b.score - a.score);
+    const put = (l, rig, intensity) => {
+      rig.updateMatrixWorld(); rig.target.updateMatrixWorld();
+      rig.getWorldPosition(l.position); rig.target.getWorldPosition(l.target.position);
+      l.color.set('#ffd2a0'); l.angle = 0.36; l.penumbra = 0.75; l.distance = 9; l.decay = 1.6; l.intensity = intensity;
+    };
+    if (!finale) {
+      put(this.pool[0], ranked[0].it.spot, ranked[0].it.spot.intensity);
+      put(this.pool[1], ranked[1].it.spot, ranked[1].it.spot.intensity);
+      return;
+    }
+    const [key, fade] = this.pool;
+    key.position.set(0, 7.4, -33.6); key.target.position.set(0, 0.6, -40);
+    key.angle = 0.5; key.penumbra = 0.7; key.distance = 26; key.decay = 1.6;
+    key.intensity = 92 * smooth(invLerp(0.2, 2.6, ft));
+    // the second light lets go of the drums quickly, then becomes the wash that finds the wall
+    // as the crane reveals it (one light fewer for every lit pixel than a separate wash light)
+    if (ft < 0.4) {
+      const drums = this.items[3];
+      put(fade, drums.spot, drums.spot.intensity * (1 - smooth(invLerp(0, 0.4, ft))));
+      return;
+    }
+    const wallOn = smooth(invLerp(0.4, 2.6, ft));
+    fade.color.set('#ffd9b0');
+    fade.position.set(0, 6.5, -33); fade.target.position.set(0, 4.2, WALL_Z);
+    fade.angle = 0.62; fade.penumbra = 0.9; fade.distance = 30; fade.decay = 1.3;
+    fade.intensity = 90 * wallOn * (1 - smooth(invLerp(F.burst, F.burst + 0.6, ft)));
+  }
+
   arm(it, t, lead = 0.5, walk = false) {
     it.broken = true; it.armT = t;
     // every mould bursts on the next beat after the camera arrives, so a click never waits on a bar line
@@ -451,6 +500,7 @@ export default class Band extends Section {
       it.light = Math.max(pre * near, open) * (k === 0 ? smooth(invLerp(0.6, 2.0, et)) : 1);
       it.spot.intensity = 26 * it.light * (1 + 0.25 * crack);
       it.beam.mat.uniforms.uI.value = it.light;
+      it.beam.mesh.visible = it.light > 0.003; // an unlit cone still costs its whole screen area
       it.level *= Math.exp(-dt * 3.0);
       it.inst.update(t);
       // threads grow ahead of the camera once the instrument plays
@@ -464,12 +514,15 @@ export default class Band extends Section {
       const u = it.thread.mat.uniforms;
       u.uHead.value = it.head; u.uTime.value = t; u.uLevel.value = it.level;
       u.uOpacity.value = smooth(invLerp(it.breakAt + 0.2, it.breakAt + 1.2, t)) * this.leaveFade;
+      it.thread.mesh.visible = u.uOpacity.value > 0.002;
       // float
       if (!finale) {
         it.lift.position.y = 0.05 + Math.sin(t * 0.7 + k * 1.7) * 0.025;
         it.lift.rotation.z = Math.sin(t * 0.45 + k) * 0.012;
       }
     });
+
+    this.lights(finale, ft);
 
     // finale: everyone floats to the stage, the threads braid, the wall breaks
     let day = 0;
@@ -500,13 +553,14 @@ export default class Band extends Section {
     this.scene.fog.color.copy(NIGHT).lerp(DAY, day);
     this.scene.fog.density = lerp(0.05, 0.014, day);
     const amb = smooth(invLerp(0.5, 2.2, et));
-    this.hemi.intensity = lerp(0.15, 0.85, day) * amb;
-    this.scene.environmentIntensity = lerp(0.32, 0.42, day) * amb;
+    this.hemi.intensity = lerp(0.2, 0.85, day) * amb; // a touch more fill for the plaster, which no longer reflects the room
+    const envI = lerp(0.32, 0.42, day) * amb;
+    this.floorMat.emissiveIntensity = 1.5 * amb * (1 - day);
+    for (const m of this.envMats) m.envMapIntensity = envI;
     this.skyMat.uniforms.uDay.value = day;
     this.shaftMat.uniforms.uI.value = day * (1 - 0.4 * smooth(invLerp(10, 14, ft)));
     // the wall stays a shadow until the crane reveals it
     const wallOn = finale ? smooth(invLerp(0.4, 2.6, ft)) : 0;
-    this.wallWash.intensity = 90 * wallOn * (1 - smooth(invLerp(F.burst, F.burst + 0.6, ft)));
     this.wall.uniforms.uDim.value = lerp(0.08, 1, wallOn);
     if (!this.leaving && et > 2.5) {
       this.post.exposure = lerp(1, 0.9, day);
