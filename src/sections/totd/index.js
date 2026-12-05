@@ -1,6 +1,6 @@
 // THOUGHT OF THE DAY: "You were born an original. Don't die a copy." (John Mason)
 //
-// One sheet of cream paper is the hero. The prayer's white flare cools into it, the title soaks
+// One sheet of cream paper is the hero. The prayer's dawn glow lands on it, the title soaks
 // into the paper, then the line is written across it in ink and stamped ORIGINAL. A copier lamp
 // sweeps it and copies of copies peel off, each one a little greyer and blurrier, until they lie
 // in an endless grey field and the original is lost among them. The lights die row by row; one
@@ -35,7 +35,7 @@ uniform vec2 uSize; uniform float uCurl, uFlutter, uTime;
 #ifdef COPY
 attribute float aGen; attribute float aSeed; attribute float aLit;
 #endif
-varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vGen, vSeed, vLit;
+varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vGen, vSeed, vLit; varying vec4 vClip;
 void main(){
   vUv = uv;
 #ifdef COPY
@@ -61,6 +61,7 @@ void main(){
   vW = wp.xyz;
   vN = normalize(mat3(m)*normalize(vec3(-dzdx, -dzdy, 1.0)));
   gl_Position = projectionMatrix*viewMatrix*wp;
+  vClip = gl_Position;
 }`;
 
 const PAPER_FS = /* glsl */`
@@ -70,11 +71,13 @@ uniform float uTitleGone;      // title dissolving away
 uniform vec2 uLineXf;          // line layer: scale, lift (in uv)
 uniform vec2 uKick;            // title channel: uv.y above x or below y is printed in bronze
 uniform vec3 uPaper, uPaperGrey, uInk, uKickInk, uStampInk;
-uniform float uWarm, uLight, uFlare;
+uniform float uWarm, uLight, uFlare, uDawnS, uAspect;
+varying vec4 vClip;
 uniform vec3 uKeyDir, uKeyCol, uAmb, uSpotPos, uSpotCol; uniform float uSpotI;
 uniform float uBarX, uBarI;
 uniform vec3 uFog, uCam; uniform float uFogD;
 varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vGen, vSeed, vLit;
+const vec3 DAWN = vec3(1.0, 0.6654, 0.3231);   // #ffd59a, linear
 ${NOISE}
 float soak(float r, float core, float n){ float v = 0.55*core + 0.45*n; return smoothstep(1.0 - r - 0.06, 1.0 - r + 0.02, v)*step(0.001, r); }
 float written(float r, float x, float n){ float e = r*1.14 - 0.07; return 1.0 - smoothstep(e - 0.03, e, x + (n - 0.5)*0.035); }
@@ -133,20 +136,26 @@ void main(){
   light += uSpotCol*uSpotI*max(dot(N, L/d), 0.0)/(1.0 + 0.04*d*d);
   float bx = (uv.x - uBarX)*7.0; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);
   col *= light*uLight*vLit;
-  col = mix(col, vec3(1.0, 0.9, 0.74)*1.3, uFlare);
+  // soft shoulder: lamps never clip the paper to flat white, so the words stay readable
+  col = mix(col, 0.8 + 0.2*(1.0 - exp(-(col - 0.8)*5.0)), step(0.8, col));
+  // the prayer's dawn glow, caught on the sheet and spread across it
+  vec2 dq = vClip.xy/vClip.w*0.5; dq.x *= uAspect;
+  col += DAWN*uFlare*exp(-dot(dq, dq)/(2.0*uDawnS*uDawnS));
   float fd = length(vW - uCam);
   col = mix(col, uFog, 1.0 - exp(-pow(fd*uFogD, 2.0)));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
 const BACK_FS = /* glsl */`
-uniform vec3 uBg, uBgTop, uGlowCol; uniform float uGlow, uFlare, uAspect; uniform vec2 uGlowPos;
+const vec3 DAWN = vec3(1.0, 0.6654, 0.3231);
+uniform vec3 uBg, uBgTop, uGlowCol; uniform float uGlow, uFlare, uAspect, uDawnS; uniform vec2 uGlowPos;
 varying vec2 vUv;
 void main(){
   vec2 q = vUv - uGlowPos; q.x *= uAspect;
   vec3 c = mix(uBg, uBgTop, smoothstep(0.0, 1.0, vUv.y));
   c += uGlowCol*uGlow*exp(-dot(q, q)*2.2);
-  c = mix(c, vec3(1.0, 0.9, 0.74)*1.3, uFlare);
+  vec2 dq = vUv - 0.5; dq.x *= uAspect;
+  c += DAWN*uFlare*exp(-dot(dq, dq)/(2.0*uDawnS*uDawnS));
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -162,7 +171,7 @@ const BAR_FS = /* glsl */`
 uniform float uI; varying vec2 vUv;
 void main(){
   float x = abs(vUv.x - 0.5)*2.0, y = abs(vUv.y - 0.5)*2.0;
-  float a = exp(-x*x*9.0)*(1.0 - smoothstep(0.82, 1.0, y));
+  float a = exp(-x*x*9.0)*(1.0 - smoothstep(0.82, 1.0, y))*mix(0.1, 1.0, smoothstep(0.84, 0.9, y));
   gl_FragColor = vec4(vec3(1.0, 0.93, 0.78)*a*uI, 1.0);
 }`;
 
@@ -291,7 +300,7 @@ export default class Thought extends Section {
     this.backMat = new THREE.ShaderMaterial({
       vertexShader: QUAD_VS, fragmentShader: BACK_FS, depthTest: false, depthWrite: false,
       uniforms: { uBg: { value: lin('#0b0907') }, uBgTop: { value: lin('#050403') }, uGlowCol: { value: lin('#3a2a18') },
-        uGlow: { value: 1 }, uFlare: { value: 1 }, uAspect: { value: 1.7 }, uGlowPos: { value: new THREE.Vector2(0.5, 0.52) } },
+        uGlow: { value: 1 }, uFlare: { value: 1 }, uAspect: { value: 1.7 }, uDawnS: { value: 0.058 }, uGlowPos: { value: new THREE.Vector2(0.5, 0.52) } },
     });
     const back = screenQuad(this.backMat); back.renderOrder = -10; S.add(back);
 
@@ -309,7 +318,7 @@ export default class Thought extends Section {
       uKick: { value: new THREE.Vector2(1 - 420 / CH, 1 - 1030 / CH) },
       uPaper: { value: lin('#efe5cf') }, uPaperGrey: { value: lin('#a8a7a3') }, uInk: { value: lin('#17120d') },
       uKickInk: { value: lin('#8a6534') }, uStampInk: { value: lin('#8a3a1f') },
-      uWarm: { value: 1 }, uLight: { value: 1 }, uFlare: { value: 0 },
+      uWarm: { value: 1 }, uLight: { value: 1 }, uFlare: { value: 0 }, uDawnS: { value: 0.058 }, uAspect: { value: 1.7 },
       uKeyDir: { value: new THREE.Vector3(-0.35, 0.45, 1) }, uKeyCol: { value: new THREE.Vector3(0.7, 0.68, 0.62) },
       uAmb: { value: new THREE.Vector3(0.36, 0.34, 0.31) },
       uSpotPos: { value: new THREE.Vector3(0, 6, 3) }, uSpotCol: { value: new THREE.Vector3(1.0, 0.82, 0.58) }, uSpotI: { value: 0 },
@@ -385,7 +394,7 @@ export default class Thought extends Section {
   enter(from) {
     const tex = from && from.tex;
     this.frameMat.uniforms.tPrev.value = tex || null;
-    this.frameMat.uniforms.uDecode.value = needsDecode(tex);
+    this.frameMat.uniforms.uDecode.value = 0;   // from.tex is linear light
     this.entryTex = !!tex;
     this.stepT = 0; this.lastT = 0; this.step = 0; this.hold = -1;
     this.cap.classList.remove('on');
@@ -421,6 +430,7 @@ export default class Thought extends Section {
     const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     this.D0 = Math.max(SW / (0.7 * 2 * tan * this.camera.aspect), SH / (0.76 * 2 * tan));
     if (this.backMat) this.backMat.uniforms.uAspect.value = w / h;
+    if (this.paperMat) { this.paperMat.uniforms.uAspect.value = w / h; this.copyMat.uniforms.uAspect.value = w / h; }
   }
 
   isShot() { return import.meta.env.DEV && /[?&]shot\b/.test(location.search); }
@@ -452,7 +462,7 @@ export default class Thought extends Section {
 
     // defaults are the settled state of the earlier steps
     const cam = this._cam.set(0, 0, this.D0), look = this._look.set(0, 0, 0);
-    let flare = 0, frameMix = 0, glow = 1, vig = 0.3, bloom = 0.45;
+    let flare = 0, frameMix = 0, glow = 1, vig = 0.3, bloom = 0.45, dawnS = 0.058;
     let titleR = s === 0 ? 0 : 1.2, titleGone = s >= 1 ? 1 : 0;
     let lineR = s >= 1 ? 1.2 : 0, stampR = s >= 1 ? 1.3 : 0, finalR = 0, creditR = 0;
     let lineXf = 1, lineLift = 0, warm = 1, flutter = 0, light = 1;
@@ -461,8 +471,12 @@ export default class Thought extends Section {
     this.shake = 0;
 
     if (s === 0) {
-      frameMix = this.entryTex ? 1 - smooth(seg(T, 0.05, 0.7)) : 0;
-      flare = 1 - smoother(seg(T, 0.15, 2.3));
+      // the prayer leaves one dawn glow on near-black; it lands on the sheet and becomes its light
+      frameMix = this.entryTex ? 1 - smooth(seg(T, 0.05, 0.6)) : 0;
+      const spread = smoother(seg(T, 0.35, 2.3));
+      dawnS = lerp(0.058, 0.45, spread);
+      flare = Math.pow(0.058 / dawnS, 1.1) * (1 - smooth(seg(T, 1.6, 2.8)));
+      light = lerp(0.015, 1, smooth(seg(T, 0.45, 2.5)));
       const dolly = ease.glide(seg(T, 0, 3.0));
       cam.z = lerp(this.D0 * 0.28, this.D0, dolly);
       sheetQ.setFromEuler(this._e.set(lerp(-0.16, 0, dolly), lerp(0.22, 0, dolly), lerp(0.05, 0, dolly)));
@@ -551,7 +565,7 @@ export default class Thought extends Section {
 
     P.uReveal.value.set(titleR, lineR, finalR, stampR);
     P.uTitleGone.value = titleGone; P.uLineXf.value.set(lineXf, lineLift);
-    P.uWarm.value = warm; P.uLight.value = light; P.uFlare.value = flare; P.uFlutter.value = flutter;
+    P.uWarm.value = warm; P.uLight.value = light; P.uFlare.value = flare; P.uDawnS.value = dawnS; P.uFlutter.value = flutter;
     P.uBarX.value = barX; P.uBarI.value = barI * 0.35;
     P.uSpotI.value = spotI; P.uSpotPos.value.set(sheetP.x - 1.5, sheetP.y + 5, sheetP.z + 4);
     // while it lies among the copies the original takes the field's cold light
@@ -561,7 +575,7 @@ export default class Thought extends Section {
     P.uFogD.value = C.uFogD.value * fieldMix;
 
     this.frameMat.uniforms.uMix.value = frameMix; this.frameQuad.visible = frameMix > 0.001;
-    this.backMat.uniforms.uFlare.value = flare; this.backMat.uniforms.uGlow.value = glow;
+    this.backMat.uniforms.uFlare.value = flare; this.backMat.uniforms.uDawnS.value = dawnS; this.backMat.uniforms.uGlow.value = glow;
 
     // ---- camera: always drifting a little, plus the final line's small shake
     cam.x += Math.sin(t * 0.21) * 0.06; cam.y += Math.sin(t * 0.17 + 1.3) * 0.04;

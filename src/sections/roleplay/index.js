@@ -175,6 +175,17 @@ void main(){
   gl_FragColor = vec4(col, a*uVis*m);
 }`;
 
+const GOLD_FS = /* glsl */`
+uniform vec3 uCol; uniform float uOp, uAmp, uPhase, uPx, uH; varying vec2 vUv;
+void main(){
+  float x = vUv.x, y = (vUv.y - 0.5)*uH;
+  float d = abs(y - uAmp*sin(3.14159265*x)*sin(uPhase));
+  float core = 1.0 - smoothstep(uPx*0.8, uPx*1.8, d);
+  float halo = exp(-d*d/(2.0*pow(uPx*4.0, 2.0)))*0.22;
+  float ends = smoothstep(0.0, 0.03, x)*smoothstep(1.0, 0.97, x);
+  gl_FragColor = vec4(uCol*(core + halo)*uOp*ends, 1.0);
+}`;
+
 const DISC_FS = /* glsl */`
 uniform sampler2D tLabel; uniform float uAngle, uOpacity, uLabelK, uLabelR; uniform vec3 uBg; varying vec2 vUv;
 ${NOISE}
@@ -451,6 +462,13 @@ export default class Roleplay extends Section {
         uLabelR: { value: LABEL_FRAC }, uBg: { value: lin('#0b0907') } } });
     this.disc = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.discMat);
     this.disc.renderOrder = 2; this.disc.visible = false; S.add(this.disc);
+
+    // the record turns edge-on and its rim becomes one warm-gold string: the band plucks it
+    this.strMat2 = new THREE.ShaderMaterial({ vertexShader: MESH_VS, fragmentShader: GOLD_FS, transparent: true, depthWrite: false, depthTest: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uCol: { value: lin('#e9c48a') }, uOp: { value: 0 }, uAmp: { value: 0 }, uPhase: { value: 0 }, uPx: { value: 0.006 }, uH: { value: 0.4 } } });
+    this.gold = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.strMat2);
+    this.gold.renderOrder = 6; this.gold.visible = false; this.gold.frustumCulled = false; S.add(this.gold);
   }
 
   // ------------------------------------------------------------------------------ layout
@@ -496,7 +514,7 @@ export default class Roleplay extends Section {
       tex = this.standIn; this.mode = 'shatter';
     }
     this.labelMat.uniforms.tFrame.value = tex || this.atlas;
-    this.labelMat.uniforms.uDecode.value = needsDecode(tex);
+    this.labelMat.uniforms.uDecode.value = tex && from && tex === from.tex ? 0 : needsDecode(tex);   // from.tex is linear light
     this.labelMat.uniforms.uFrameOn.value = this.mode === 'shatter' ? 1 : 0;
     this.step = 0; this.stepT = 0; this.lastT = 0; this.leaving = false; this.hold = -1;
     this.disc.visible = false; this.labels.visible = true; this.strings.visible = true;
@@ -525,7 +543,8 @@ export default class Roleplay extends Section {
     this.leaving = true; this.leaveT0 = this.time;
     this.sfx.whoosh(0, 1.2, 0.08); this.sfx.crackle(0.7, 2.5, 0.05);
     await this.ctx.anim(LEAVE + 0.05, () => {});
-    return { vinyl: { diameter: VINYL_FRAC, centre: [0.5, 0.5], angle: this.angle, rpm: RPM, label: 'CLASS 8I', labelRadius: LABEL_FRAC } };
+    const U = this.strMat2.uniforms;
+    return { string: { y: 0.5, color: '#e9c48a', amplitude: U.uAmp.value / this.Hv, phase: U.uPhase.value % (Math.PI * 2) } };
   }
 
   exit() { this.sfx.close(1.2); }
@@ -599,16 +618,18 @@ export default class Roleplay extends Section {
       if (this.hit(T, 2.0)) { this.sfx.thump(0, 0.12); }
     }
 
-    // ---- leaving: everything fades but the labels, which spiral into the record
-    let discOp = 0, labelK = 0, fadeAll = 0;
+    // ---- leaving: the labels spiral into a record, which turns edge-on and leaves one gold string
+    let discOp = 0, labelK = 0, fadeAll = 0, tilt = 0, goldK = 0, goldOp = 0;
     if (L >= 0) {
-      fadeAll = smooth(seg(L, 0, 0.6));
-      discOp = smooth(seg(L, 0.7, 1.2)); labelK = ease.silk(seg(L, 0.75, 1.3));
-      const e = ease.glide(seg(L, 0, 1.3));
+      fadeAll = smooth(seg(L, 0, 0.5));
+      discOp = smooth(seg(L, 0.35, 0.65)); labelK = ease.silk(seg(L, 0.4, 0.75));
+      tilt = smoother(seg(L, 0.72, 1.18));
+      goldK = smoother(seg(L, 0.92, 1.38)); goldOp = smooth(seg(L, 0.9, 1.15));
+      const e = ease.glide(seg(L, 0, 0.85));
       cam.lerpVectors(this.cam0, this._v.set(0, 0, DZ), e); look.lerpVectors(this.look0, this._w.set(0, 0, 0), e);
       drift *= 1 - e;
-      this.omega = (RPM / 60) * Math.PI * 2 * smooth(seg(L, 0.3, 1.3));
-      vig *= 1 - smooth(seg(L, 0.6, 1.4)); bloom *= 1 - smooth(seg(L, 0.6, 1.4));
+      this.omega = (RPM / 60) * Math.PI * 2 * smooth(seg(L, 0.2, 0.8));
+      vig *= 1 - smooth(seg(L, 0.5, 1.2)); bloom *= 1 - smooth(seg(L, 0.5, 1.2));
     } else {
       this.cam0.copy(cam); this.omega = 0; this.angle = 0;
     }
@@ -632,8 +653,18 @@ export default class Roleplay extends Section {
     this.titleG.scale.setScalar(lerp(1, 0.74, titleLift) * this.titleFit);
 
     // ---- the record
-    this.disc.visible = discOp > 0.001;
+    this.disc.visible = discOp > 0.001 && tilt < 0.999;
     this.disc.scale.set(this.RV, this.RV, 1);
+    this.disc.rotation.x = tilt * Math.PI * 0.5;          // top edge falls away until the record is a line
+    // ---- the string: grows out of the edge-on record to full width, still humming
+    this.gold.visible = goldOp > 0.001;
+    if (this.gold.visible) {
+      const G = this.strMat2.uniforms, px = this.Hv / this.ctx.size.h, half = lerp(this.RV, this.Wv * 0.56, goldK);
+      this.gold.scale.set(half * 2, 0.4, 1); this.gold.position.set(0, 0, 0.05);
+      G.uOp.value = goldOp; G.uPx.value = px * 1.15; G.uH.value = 0.4;
+      G.uAmp.value = px * (1.5 + 4 * Math.exp(-Math.max(0, L - 1.0) * 3.5)) * goldK;
+      G.uPhase.value = t * Math.PI * 2 * 7.5;
+    }
     this.discMat.uniforms.uOpacity.value = discOp; this.discMat.uniforms.uLabelK.value = labelK;
     this.discMat.uniforms.uAngle.value = this.angle;
     this.post.vignette = vig; this.post.bloom = bloom;
@@ -647,21 +678,26 @@ export default class Roleplay extends Section {
 
   setText(mesh, vis, v, lit, wipe) { const u = mesh.material.uniforms; u.uVis.value = v * vis; u.uLit.value = lit; u.uWipe.value = wipe; }
 
-  /** One unwritten tag lowered into the light during the scene: "Who wrote your role?" */
+  /** One unwritten tag swings in from the wing on a long string, below the words, and hangs in the light.
+   *  Its string runs off stage right at a shallow angle, so nothing ever crosses the title. */
   updateBlank(t, k, L) {
     const p = this._v, q = this._q, m = this._m;
-    const gone = L >= 0 ? ease.glide(seg(L, 0, 0.9)) : 0;
-    // it comes down behind the title (letters pass in front of it), then steps forward below the words
-    p.set(0, lerp(this.Hv * 0.75, -2.25, k), lerp(STAGE_Z - 0.6, STAGE_Z + 0.9, smooth(seg(k, 0.72, 1))));
+    const gone = L >= 0 ? ease.glide(seg(L, 0, 0.6)) : 0;
+    const restY = -2.25, wingX = this.Wv / 2 + 2.5, wingY = -1.7, z = STAGE_Z + 0.9;
+    // a pendulum from the wing: travels in along the string's arc, dipping a little as it passes
+    const x = lerp(this.Wv / 2 + 1.4, 0, k);
+    const sag = Math.sin(Math.PI * k) * 0.18;
+    p.set(x, lerp(lerp(restY, wingY, clamp(x / wingX)), restY, k) - sag, z);
     p.y = lerp(p.y, 0, gone); p.z = lerp(p.z, 0.04, gone);
-    q.setFromAxisAngle(AY, Math.PI + Math.sin(t * 0.45) * 0.35 * (1 - gone)).multiply(this._qa.setFromAxisAngle(AZ, Math.sin(t * 0.8) * 0.03));
+    const swing = (1 - k) * 0.35 + Math.sin(t * 0.6) * 0.04 * k;
+    q.setFromAxisAngle(AY, Math.PI + Math.sin(t * 0.45) * 0.3 * (1 - gone)).multiply(this._qa.setFromAxisAngle(AZ, swing * (1 - gone)));
     const sc = (k > 0.001 ? 1.25 : 0.0001) * (1 - gone) + 0.0001;
     m.compose(p, q, this._s.set(this.LW * sc, this.LH * sc, 1));
     this.blank.setMatrixAt(0, m); this.blank.instanceMatrix.needsUpdate = true;
     this.blank.visible = k > 0.001 && gone < 0.999;
     this._w.set(0, 0.3, 0.002).applyMatrix4(m);
     const B = this.blankStr.geometry.attributes.position;
-    B.setXYZ(0, this._w.x, this.Hv / 2 + 3, this._w.z); B.setXYZ(1, this._w.x, this._w.y, this._w.z); B.needsUpdate = true;
+    B.setXYZ(0, wingX, wingY + 0.25, z); B.setXYZ(1, this._w.x, this._w.y, this._w.z); B.needsUpdate = true;
     this.blankStr.visible = this.blank.visible && L < 0;
   }
 
@@ -712,7 +748,7 @@ export default class Roleplay extends Section {
 
       if (L >= 0) {
         // spiral into a ring on the record, rotating with it, turning gloss black
-        const k = seg(L, 0.05 + it.inner * 0.04 + it.s1 * 0.12, 1.05 + it.s2 * 0.1), e = ease.glide(k);
+        const k = seg(L, 0.02 + it.inner * 0.03 + it.s1 * 0.08, 0.62 + it.s2 * 0.08), e = ease.glide(k);
         const a = it.ringA + this.angle + (1 - e) * 1.6, rr = it.ringR * this.RV;
         this._v.set(Math.cos(a) * rr, Math.sin(a) * rr, 0.02 + i * 0.0003);
         p.set(lerp(it.p0.x, this._v.x, e), lerp(it.p0.y, this._v.y, e), lerp(it.p0.z, this._v.z, e) + Math.sin(Math.PI * k) * 0.8);
@@ -720,9 +756,9 @@ export default class Roleplay extends Section {
         q.slerpQuaternions(it.q0, qa, smoother(k));
         const tw = (Math.PI * 2 * rr / it.ringN) * 1.05;
         sx = lerp(LW, tw, e); sy = lerp(LH, (tw / LABEL_ASPECT) * 0.85, e);
-        black = smooth(seg(L, 0.55, 1.1));
+        black = smooth(seg(L, 0.3, 0.62));
         bend = Math.sin(Math.PI * k) * 0.3;
-        if (L > 1.25) sx = sy = 0.0001;
+        if (L > 0.74) sx = sy = 0.0001;
       }
 
       m.compose(p, q, sc.set(sx, sy, 1));
