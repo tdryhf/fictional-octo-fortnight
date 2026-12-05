@@ -89,15 +89,16 @@ export default class Anthem extends Section {
     this.fromMat.uniforms.uMix.value = this.hasFrom ? 1 : 0;
     this.rCall.set(false, true); this.rTitle.set(false, true);
     this._wordsDue = -1;
-    this.entry = 0;
+    this.entry = 0; this.wordsAt = 5.2;
     this.setStep(0, false);
   }
 
   setStep(i, instant = false) {
     this.step = i;
     if (instant) { this.entry = 99; this.fromQuad.visible = false; this._wordsDue = i; }
-    // the words wait until the flag is still
-    if (instant || this.entry > 5.2) { this.rCall.set(i === 0, instant); this.rTitle.set(i === 1, instant); }
+    // the words wait until the flag is still, unless the presenter has already clicked on
+    if (!instant && i > 0 && this.entry < this.wordsAt) this.wordsAt = Math.min(this.wordsAt, this.entry + 0.6);
+    if (instant || this.entry > this.wordsAt) { this.rCall.set(i === 0, instant); this.rTitle.set(i === 1, instant); }
   }
 
   update(t, dt) {
@@ -130,7 +131,7 @@ export default class Anthem extends Section {
     this.gold.mesh.visible = G.uAlpha.value > 0.001;
     // the glow belongs to the gold alone: it is gone before the white band is bright
     this.post.bloom = ENTRY_BLOOM * (1 - ease.glide(invLerp(1.9, 2.6, e)));
-    if (e > 5.2 && this._wordsDue !== this.step) {
+    if (e > this.wordsAt && this._wordsDue !== this.step) {
       this._wordsDue = this.step;
       this.rCall.set(this.step === 0); this.rTitle.set(this.step === 1);
     }
