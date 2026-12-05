@@ -131,6 +131,7 @@ class Show {
 
   async next() {
     if (this.busy || !this.cur) return;
+    if (this.cur.hurry()) return;                    // an impatient click finishes the reveal first
     if (this.cur.step < this.cur.steps - 1) { this.cur.setStep(this.cur.step + 1); this.hud(); return; }
     if (this.idx < this.sections.length - 1) await this.go(this.idx + 1);
   }
