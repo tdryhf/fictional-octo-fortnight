@@ -1,13 +1,15 @@
 # <section> <step> <seconds> <name>
-# Round for the dawn entry, string exit, tag and copier fixes. Full list is kept below, commented.
-totd 0 0.05 totd-0-dawn
-totd 0 1.2 totd-0-dawn-spread
-totd 0 3.5 totd-0-title
-totd 2 3.5 totd-2-flood
+# Round for the drifting words: the copies stack up in front of the original and their line drifts
+# from "an original" to "ordinary" to "a copy". Full list is kept below, commented.
+totd 2 1.6 totd-2-swing
+totd 2 2.0 totd-2-copy-original
+totd 2 2.7 totd-2-copy-ordinary
+totd 2 3.6 totd-2-copy-copy
+totd 2 4.45 totd-2-stack
+totd 2 5.1 totd-2-peel
+totd 2 6.3 totd-2-flood
+totd 2 9.0 totd-2-field
 totd 3 5.2 totd-3-final-line
-roleplay 2 4.0 roleplay-2-hold
-roleplay 2 5.2 roleplay-2-swing
-roleplay 2 7.0 roleplay-2-rest
 # Stills to check for the Thought of the Day and Role Play sections.
 # <section> <step> <seconds into the step> <name>
 # totd 0 0.4 totd-0-flare
