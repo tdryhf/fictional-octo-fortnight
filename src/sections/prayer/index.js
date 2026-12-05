@@ -22,7 +22,7 @@ const CSS = /* css */`
 .pr-rule { top:36.5vh; width:16vw; height:1px; background:linear-gradient(90deg, transparent, var(--bronze-hi), transparent); }
 .pr-instr { top:40vh; font:italic 400 5.2vh/1.3 var(--serif-2); color:var(--paper); text-shadow:0 0 3vh rgba(0,0,0,.6); }
 .pr-lines { top:20.5vh; }
-.pr-line { display:block; font:400 4.7vh/1.36 var(--serif-2); color:#f6ecd8; text-shadow:0 0 2.4vh rgba(0,0,0,.65); }
+.pr-line { display:block; font:600 4.7vh/1.36 var(--serif-2); color:#f6ecd8; text-shadow:0 0 2.4vh rgba(0,0,0,.65); }
 .pr-close { top:61vh; font:italic 400 4.5vh/1.3 var(--serif); color:var(--dawn); text-shadow:0 0 1.2vh rgba(0,0,0,.9), 0 0 4vh rgba(0,0,0,.8); }
 `;
 
@@ -106,7 +106,8 @@ export default class Prayer extends Section {
             // night side, with sunlit cloud tops only right at the dawn edge
             float lit = smoothstep(-.04, .16, dot(n, uSun));
             vec2 sph = vec2(atan(n.z, n.x), n.y);
-            float cl = smoothstep(.45, .8, fbm(sph * vec2(9., 22.) + vec2(uTime * .002, 0.)));
+            float litNear = lit * near * uDawn;               // cloud tops only show at the dawn edge: skip the noise elsewhere
+            float cl = litNear > .002 ? smoothstep(.45, .8, fbm(sph * vec2(9., 22.) + vec2(uTime * .002, 0.))) : 0.;
             vec3 ground = mix(vec3(.004, .007, .016), vec3(.55, .42, .3), cl * lit) ;
             col = ground * (.12 + uDawn * lit * 1.4 * near);
             // atmosphere seen against the planet's edge
