@@ -99,19 +99,34 @@ class Show {
     if (this.cur) this.post.render(this.cur, this.time);
   }
 
+  /**
+   * Copy the last shown frame. Returns { tex, raw }:
+   *   tex: linear-light HalfFloat texture (works as a normal material map; post re-encodes it exactly)
+   *   raw: the display-referred sRGB bytes as shown (NoColorSpace; decode yourself if you use it)
+   */
   capture() {
     const w = this.size.w * this.pixelRatio | 0, h = this.size.h * this.pixelRatio | 0;
-    if (!this.capTex || this.capTex.image.width !== w || this.capTex.image.height !== h) {
-      if (this.capTex) this.capTex.dispose();
-      this.capTex = new THREE.FramebufferTexture(w, h);
-      this.capTex.colorSpace = THREE.SRGBColorSpace;
+    if (!this.capRaw || this.capRaw.image.width !== w || this.capRaw.image.height !== h) {
+      if (this.capRaw) { this.capRaw.dispose(); this.capLin.dispose(); }
+      this.capRaw = new THREE.FramebufferTexture(w, h);       // must stay NoColorSpace: copying RGBA8 into SRGB8 is illegal
+      this.capLin = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+      this.decodeScene = new THREE.Scene();
+      this.decodeMat = new THREE.ShaderMaterial({
+        uniforms: { t: { value: this.capRaw } }, depthTest: false, depthWrite: false,
+        vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
+        fragmentShader: `uniform sampler2D t; varying vec2 vUv; void main(){ vec3 c=texture2D(t,vUv).rgb;
+          c = mix(c/12.92, pow((c+0.055)/1.055, vec3(2.4)), step(0.04045, c)); gl_FragColor=vec4(c,1.); }`,
+      });
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.decodeMat); q.frustumCulled = false;
+      this.decodeScene.add(q); this.decodeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     }
-    // re-render the current frame to the default framebuffer, then copy it
-    this.post.render(this.cur, this.time);
-    this.renderer.copyFramebufferToTexture(this.capTex, new THREE.Vector2(0, 0));
-    // hand each section its own copy-safe reference: the next capture overwrites this texture,
-    // so incoming sections must not keep it past their entry. (Clone into a RT if you need longer.)
-    return this.capTex;
+    this.post.render(this.cur, this.time);                         // re-draw the current frame to the screen
+    this.renderer.copyFramebufferToTexture(this.capRaw, new THREE.Vector2(0, 0));
+    this.renderer.setRenderTarget(this.capLin);
+    this.renderer.render(this.decodeScene, this.decodeCam);
+    this.renderer.setRenderTarget(null);
+    // Both are overwritten at the next hand-off: copy them if you need them past your entry.
+    return { tex: this.capLin.texture, raw: this.capRaw };
   }
 
   async next() {
@@ -129,10 +144,10 @@ class Show {
     this.busy = true;
     try {
       const state = await this.cur.leave();
-      const tex = this.capture();
+      const { tex, raw } = this.capture();
       const prevId = this.cur.constructor.id;
       this.cur.exit(); this.cur.el.style.display = 'none';
-      this.enter(i, { id: prevId, tex, state });
+      this.enter(i, { id: prevId, tex, raw, state });
     } catch (e) { console.error(e); }
     this.busy = false;
   }
