@@ -51,7 +51,7 @@ Each folder's `index.js` default-exports a class extending `Section` (`src/core/
 
 ## Seams (the incoming section owns the seam unless noted)
 Every transition carries one element from the slide before into the next, like a plane window that opens into the sky.
-1. **Title → Film** (task 1): the paper strip "PAST VS FUTURE…" tears open into a window playing the film, which grows to full screen. The strip sits at uv x 0.25–0.75, y 0.15–0.24 (from bottom) of the title video.
+1. **Title → Film** (task 1): a blade of light ignites across the shadow-play loop (on the loop's own light sweep when it is crossing the middle of the stage, else at the centre), sparks fly, the stage splits into two flats that swing away, light floods the gap and the camera flies through into the film's smoke (2.95 s; the film starts 1.7 s in). Title `leave()` returns `{ gateX, onBlade, bladeX, videoTime }`: `gateX` is the cut's x in uv (0..1), `onBlade` whether it rides the loop's own blade, `bladeX` where that blade is this frame (null if none) so the film can paint it out, `videoTime` the loop's current time.
 2. **Film → Prayer** (task 1): the film's last frame (grey smoke) parts like cloud around a rising sun: the orbital sunrise.
 3. **Prayer → Thought** (task 1 leaves, task 2 enters): prayer's `leave()` ends with the sunrise drawn in to **one warm dawn glow (`#ffd59a` core) on near-black, centred, about 25 % of screen height**. Thought's `enter()` catches that light on its first sheet of paper.
 4. **Thought → Roleplay** (task 2): its own choice (page folds into a paper theatre; stereotype labels on marionette strings that get cut).
