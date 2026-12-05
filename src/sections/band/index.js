@@ -384,10 +384,13 @@ export default class Band extends Section {
     this.music.endAt = this.music.nextBar(t + F.burst) + 2 * BAR;
   }
 
-  arm(it, t) {
+  arm(it, t, lead = 0.5, walk = false) {
     it.broken = true; it.armT = t;
-    it.breakAt = it.d.key === 'drums' ? this.music.nextBar(t + 0.6) : this.music.nextBeat(t + 0.5);
+    // every mould bursts on the next beat after the camera arrives, so a click never waits on a bar line
+    it.breakAt = this.music.nextBeat(t + lead);
     this.music.layers[it.d.layer] = it.breakAt;
+    // the drop gets its own crash, wherever in the bar it lands
+    if (walk && it.d.key === 'drums') this.music.hit('crash', it.breakAt, this.live, t);
   }
 
   wheel(dy) {
@@ -432,7 +435,8 @@ export default class Band extends Section {
 
     // moulds: crack on arming, burst on the beat
     this.items.forEach((it, k) => {
-      if (!it.broken && k > 0 && !finale && this.pTarget >= k && this.p >= k - 0.12) this.arm(it, t);
+      // arm on the leg towards it, so the cracks spread while you travel and it bursts as you arrive
+      if (!it.broken && k > 0 && !finale && this.pTarget >= k && this.p >= k - 1) this.arm(it, t, 0.45 + clamp(k - this.p) * 1.0, true);
       const crack = it.breakAt < Infinity ? smooth(invLerp(it.armT, it.breakAt, t)) * (t < it.breakAt ? 1 : 0) : 0;
       const b = it.breakAt < Infinity ? clamp((t - it.breakAt) / 1.45) : 0;
       if (b < 1 || it.mould.uniforms.uBreak.value < 1) it.mould.set(b, crack, k === 0 && et < 3 ? 0 : 0.45);
