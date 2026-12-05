@@ -1,0 +1,54 @@
+/* Shared look. Section-specific CSS lives in each section's folder. Owned by the integrator. */
+@import '@fontsource/playfair-display/400.css';
+@import '@fontsource/playfair-display/400-italic.css';
+@import '@fontsource/playfair-display/700.css';
+@import '@fontsource/playfair-display/700-italic.css';
+@import '@fontsource/playfair-display/900.css';
+@import '@fontsource/cormorant-garamond/400.css';
+@import '@fontsource/cormorant-garamond/400-italic.css';
+@import '@fontsource/cormorant-garamond/600.css';
+@import '@fontsource/inter/200.css';
+@import '@fontsource/inter/300.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/inter/900.css';
+@import '@fontsource/space-mono/400.css';
+@import '@fontsource/space-mono/700.css';
+@import '@fontsource/anton/400.css';
+@import '@fontsource/noto-serif-devanagari/500.css';
+
+:root {
+  --ink: #0b0907;         /* the stage black (warm) */
+  --paper: #efe5cf;       /* cream: body text on dark */
+  --bronze: #c79f63;      /* the PAST accent */
+  --bronze-hi: #e9c48a;
+  --dawn: #ffd59a;        /* light / hope */
+  --future: #9fd8ff;      /* the FUTURE accent: clear glass blue, never neon */
+  --mute: #8f8170;
+  --serif: 'Playfair Display', Georgia, serif;
+  --serif-2: 'Cormorant Garamond', Georgia, serif;
+  --sans: 'Inter', system-ui, sans-serif;
+  --mono: 'Space Mono', ui-monospace, monospace;
+  --display: 'Anton', 'Inter', sans-serif;
+  --deva: 'Noto Serif Devanagari', serif;
+  --silk: cubic-bezier(.16, 1, .3, 1);
+  --glide: cubic-bezier(.65, 0, .35, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: var(--ink); overflow: hidden; cursor: none; user-select: none; }
+body.ready { cursor: default; }
+#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#overlay { position: fixed; inset: 0; pointer-events: none; transition: opacity .6s; color: var(--paper); font-family: var(--sans); }
+.section-layer { position: absolute; inset: 0; }
+#hud { position: fixed; left: 12px; bottom: 10px; font: 12px var(--mono); color: #fff8; display: none; z-index: 9; }
+
+#start { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, #1a130c 0%, var(--ink) 70%);
+  color: var(--paper); text-align: center; opacity: 0; pointer-events: none; transition: opacity .8s var(--silk); z-index: 5; }
+body.ready #start { opacity: 1; pointer-events: auto; }
+.start-kicker { font: 700 13px var(--mono); letter-spacing: .4em; color: var(--bronze); text-transform: uppercase; }
+.start-title { font: 900 clamp(40px, 6vw, 96px) var(--serif); margin-top: .3em; color: #fff3dc; }
+.start-sub { font: italic 400 clamp(18px, 2vw, 28px) var(--serif); color: var(--paper); opacity: .8; margin-top: .4em; }
+.start-bar { width: 220px; height: 2px; background: #ffffff14; margin: 40px auto 18px; overflow: hidden; }
+.start-bar i { display: block; height: 100%; width: 0; background: var(--bronze); transition: width .3s; }
+.start-hint { font: 300 14px var(--sans); color: var(--mute); }
+.start-hint b { color: var(--paper); font-weight: 500; }
