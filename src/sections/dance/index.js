@@ -157,7 +157,7 @@ export default class Dance extends Section {
     const skin = 1 - ease.glide(invLerp(0.9, 3.2, e));           // calfskin → lacquered floor
     const rise = ease.glide(invLerp(0.3, 4.6, e));               // camera pulls up and tilts
     const morph = ease.silk(invLerp(1.9, 5.2, e));               // silk lifts off the floor
-    const draw = ease.glide(invLerp(0.25, 1.5, e));              // the cream surround draws in to the floor's rim
+    const draw = ease.glide(invLerp(0.2, 1.4, e));               // the cream surround irises in to the floor's rim
     if (e < 3.2) {
       // the grade comes in with the pull-back, not with a dissolve
       const k = ease.glide(invLerp(0.3, 3.0, e));
@@ -205,9 +205,10 @@ export default class Dance extends Section {
     this.dancer.bellU.uTime.value = t;
     const F = S.floorU;
     F.uSkin.value = skin; F.uMottle.value = ease.glide(invLerp(0.6, 2.4, e)); F.uEra.value = v.era;
-    S.surU.uR.value = lerp(60, FLOOR_R * 1.01, draw); S.surU.uSoft.value = lerp(6, 0.25, draw);
-    // and it dims as it goes, so what is left at the rim is the floor's own tone, not a sheet of paper
-    S.surU.uAmt.value = clamp(skin * 1.4) * (1 - ease.glide(invLerp(0.5, 1.5, e)));
+    // an iris, not a dissolve: black closes in from the frame's edges and the cream inside stays cream,
+    // so the hall never passes through a flat grey (it starts just past the frame's corners, ~8.2 units)
+    S.surU.uR.value = lerp(11, FLOOR_R * 1.01, draw); S.surU.uSoft.value = lerp(2.5, 0.25, draw);
+    S.surU.uAmt.value = clamp(skin * 1.4);
     S.surround.visible = skin > 0.001; F.uTime.value = t; F.uLight.value = v.light; F.uBeat.value = beat;
     F.uSpotAmt.value = v.spotAmt * this.spotKeep; F.uKeyCol.value.copy(this.key);
     F.uBeatN.value = beatN; F.uBeatPh.value = bp; F.uGrid.value = v.snap * v.light;
