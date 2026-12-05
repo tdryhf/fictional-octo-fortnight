@@ -88,14 +88,14 @@ export default class Film extends Section {
           vec2 b = uRc + (p - uWc) / uZoom;
           float sd = rectSd(b, uRect);
           // the slot: the strip's own footprint, ragged like the paper it was
-          float edge = (fbm(b * vec2(90., 160.)) - .5) * .004;
+          float edge = abs(sd) < .03 ? (fbm(b * vec2(90., 160.)) - .5) * .004 : 0.;   // only near the slot
           float inside = 1. - smoothstep(-.0015, .0015, sd + edge + .003);
           vec3 col;
           // page, with motion blur toward the slot while flying through it
           vec3 page;
           float mb = clamp(uZoomVel * .012, 0., .035);
           if (mb < .002) page = prev(b);
-          else { page = vec3(0.); for (int i = 0; i < 12; i++) { float k = (float(i) + hash12(p * 731.)) / 12.; page += texture2D(tPrev, mix(b, uRc, k * mb)).rgb; } page /= 12.; }
+          else { page = vec3(0.); for (int i = 0; i < 8; i++) { float k = (float(i) + hash12(p * 731.)) / 8.; page += texture2D(tPrev, mix(b, uRc, k * mb)).rgb; } page /= 8.; }
           page *= uDim;
           // soft shadow of the lifted strip
           float sh = uLift * .62 * (1. - smoothstep(-.004, .028, rectSd(b + vec2(-.002, .013), uRect)));
