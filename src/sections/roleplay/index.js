@@ -556,7 +556,12 @@ export default class Roleplay extends Section {
   }
 
   isShot() { return import.meta.env.DEV && /[?&]shot\b/.test(location.search); }
-  shotStep() { return +(new URLSearchParams(location.search).get('step') || 0); }
+  /** The ?step= of a shot, only when the shot is of this section (?s= names another one: -1). */
+  shotStep() {
+    const q = new URLSearchParams(location.search), sid = q.get('s');
+    if (sid && sid !== this.constructor.id) return -1;
+    return +(q.get('step') || 0);
+  }
   hit(T, at) { return this.lastT < at && T >= at && T - at < 0.25; }
 
   /** A tungsten lamp striking: two stutters, then on, warming up. */

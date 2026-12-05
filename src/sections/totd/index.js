@@ -134,7 +134,7 @@ void main(){
   vec3 light = uAmb + uKeyCol*dif;
   vec3 L = uSpotPos - vW; float d = length(L);
   light += uSpotCol*uSpotI*max(dot(N, L/d), 0.0)/(1.0 + 0.04*d*d);
-  float bx = (uv.x - uBarX)*7.0; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);
+  float bx = (uv.x - uBarX)*3.2; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);   // a broad, soft sheen
   col *= light*uLight*vLit;
   col *= mix(vec3(1.0), DAWN*1.35, clamp(uFlare*4.0, 0.0, 1.0)*0.6);   // dawn-warm while the glow spreads
   // soft shoulder: lamps never clip the paper to flat white, so the words stay readable
@@ -435,7 +435,12 @@ export default class Thought extends Section {
   }
 
   isShot() { return import.meta.env.DEV && /[?&]shot\b/.test(location.search); }
-  shotStep() { return +(new URLSearchParams(location.search).get('step') || 0); }
+  /** The ?step= of a shot, only when the shot is of this section (?s= names another one: -1). */
+  shotStep() {
+    const q = new URLSearchParams(location.search), sid = q.get('s');
+    if (sid && sid !== this.constructor.id) return -1;
+    return +(q.get('step') || 0);
+  }
 
   /** Play a sound once when the step's clock crosses `at` (never when jumping straight to a step). */
   hit(T, at) { return this.lastT < at && T >= at && T - at < 0.25; }
@@ -463,7 +468,7 @@ export default class Thought extends Section {
 
     // defaults are the settled state of the earlier steps
     const cam = this._cam.set(0, 0, this.D0), look = this._look.set(0, 0, 0);
-    let flare = 0, frameMix = 0, glow = 1, vig = 0.3, bloom = 0.45, dawnS = 0.058;
+    let flare = 0, frameMix = 0, glow = 1, vig = 0.3, bloom = 0.45, dawnS = 0.058, backDawn = 0;
     let titleR = s === 0 ? 0 : 1.2, titleGone = s >= 1 ? 1 : 0;
     let lineR = s >= 1 ? 1.2 : 0, stampR = s >= 1 ? 1.3 : 0, finalR = 0, creditR = 0;
     let lineXf = 1, lineLift = 0, warm = 1, flutter = 0, light = 1;
@@ -474,12 +479,14 @@ export default class Thought extends Section {
     if (s === 0) {
       // the prayer leaves one dawn glow on near-black; it lands on the sheet and becomes its light
       frameMix = this.entryTex ? 1 - smooth(seg(T, 0.05, 0.6)) : 0;
+      // glow -> warm rectangle -> sheet: the light only ever spreads over the paper, never the surround
       const spread = smoother(seg(T, 0.35, 2.3));
-      dawnS = lerp(0.058, 0.45, spread);
-      flare = Math.pow(0.058 / dawnS, 1.1) * (1 - smooth(seg(T, 1.6, 2.8)));
+      dawnS = lerp(0.058, 0.3, spread);
+      flare = Math.pow(0.058 / dawnS, 0.8) * (1 - smooth(seg(T, 1.8, 3.0)));
+      backDawn = 1 - smooth(seg(T, 0.25, 0.9));
       light = lerp(0.002, 1, smooth(seg(T, 0.45, 2.5)));
       const dolly = ease.glide(seg(T, 0, 3.0));
-      cam.z = lerp(this.D0 * 0.28, this.D0, dolly);
+      cam.z = lerp(this.D0 * 1.12, this.D0, dolly);   // a slow push in: the sheet always sits on black
       sheetQ.setFromEuler(this._e.set(lerp(-0.16, 0, dolly), lerp(0.22, 0, dolly), lerp(0.05, 0, dolly)));
       titleR = 1.2 * ease.silk(seg(T, 1.5, 3.4));
       glow = seg(T, 0.6, 2.6);
@@ -559,7 +566,7 @@ export default class Thought extends Section {
     }
     this.sheet.position.copy(sheetP); this.sheet.position.z -= jolt * 0.12;
     this.sheet.quaternion.copy(sheetQ);
-    this.bar.visible = barI > 0.01;
+    this.bar.visible = false;   // the sweep is carried by the sheen on the paper alone
     this.bar.position.x = (barX - 0.5) * SW; this.barMat.uniforms.uI.value = barI;
     this.credit.visible = creditR > 0.001;
     this.creditMat.uniforms.uReveal.value = creditR;
@@ -567,7 +574,7 @@ export default class Thought extends Section {
     P.uReveal.value.set(titleR, lineR, finalR, stampR);
     P.uTitleGone.value = titleGone; P.uLineXf.value.set(lineXf, lineLift);
     P.uWarm.value = warm; P.uLight.value = light; P.uFlare.value = flare; P.uDawnS.value = dawnS; P.uFlutter.value = flutter;
-    P.uBarX.value = barX; P.uBarI.value = barI * 0.12;
+    P.uBarX.value = barX; P.uBarI.value = barI * 0.22;
     P.uSpotI.value = spotI; P.uSpotPos.value.set(sheetP.x - 1.5, sheetP.y + 5, sheetP.z + 4);
     // while it lies among the copies the original takes the field's cold light
     P.uKeyDir.value.set(-0.35, 0.45, 1).lerp(C.uKeyDir.value, fieldMix);
@@ -576,7 +583,7 @@ export default class Thought extends Section {
     P.uFogD.value = C.uFogD.value * fieldMix;
 
     this.frameMat.uniforms.uMix.value = frameMix; this.frameQuad.visible = frameMix > 0.001;
-    this.backMat.uniforms.uFlare.value = flare; this.backMat.uniforms.uDawnS.value = dawnS; this.backMat.uniforms.uGlow.value = glow;
+    this.backMat.uniforms.uFlare.value = backDawn; this.backMat.uniforms.uDawnS.value = 0.058; this.backMat.uniforms.uGlow.value = glow;
 
     // ---- camera: always drifting a little, plus the final line's small shake
     cam.x += Math.sin(t * 0.21) * 0.06; cam.y += Math.sin(t * 0.17 + 1.3) * 0.04;
