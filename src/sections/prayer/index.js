@@ -188,8 +188,8 @@ export default class Prayer extends Section {
   }
 
   async load() {
-    await this.sfx.load({ rise: 'media/prayer/prayer-rise.flac', bed: 'media/prayer/prayer-bed.flac',
-      chime: 'media/prayer/prayer-chime.flac', gather: 'media/prayer/prayer-gather.flac' });
+    await this.sfx.load({ rise: 'media/prayer/prayer-rise.mp3', bed: 'media/prayer/prayer-bed.mp3',
+      chime: 'media/prayer/prayer-chime.mp3', gather: 'media/prayer/prayer-gather.mp3' });
   }
 
   resize(w, h) { this.camera.aspect = w / h; this.U.uAsp.value = w / h; }
@@ -289,7 +289,7 @@ export default class Prayer extends Section {
     this.L.spread = 0.32 * ease.silk(invLerp(S.crest - 0.4, S.crest + 2.8, t));
     this.L.sun = smooth(invLerp(S.crest - 1.2, S.crest, t));
     if (t >= S.text && !this.textShown) { this.textShown = true; this.applyText(0, false); }
-    if (t >= S.bed && !this.bed) this.bed = this.sfx.play('bed', { loop: true, gain: 1, fadeIn: 2.2 });
+    if (t >= S.bed && !this.bed) this.bed = this.sfx.play('bed', { loop: true, loopLen: 40, gain: 1, fadeIn: 2.2 });
     if (t >= S.crest + 3.4) this.seamT = null;
   }
 
@@ -299,12 +299,12 @@ export default class Prayer extends Section {
       this.seamT = null; this.U.uCloudOn.value = 0; this.post = { ...this.base };
       Object.assign(this.L, this.lightFor(i)); this.textShown = true;
       this.applyText(i, true);
-      if (!this.bed && !SHOT) this.bed = this.sfx.play('bed', { loop: true, gain: 1, fadeIn: 1.5 });
+      if (!this.bed && !SHOT) this.bed = this.sfx.play('bed', { loop: true, loopLen: 40, gain: 1, fadeIn: 1.5 });
       return;
     }
     if (this.seamT !== null) {   // clicked during the sunrise: finish it quickly
       this.seamT = null; this.U.uCloudOn.value = 0; this.post = { ...this.base };
-      if (!this.bed) this.bed = this.sfx.play('bed', { loop: true, gain: 1, fadeIn: 1.5 });
+      if (!this.bed) this.bed = this.sfx.play('bed', { loop: true, loopLen: 40, gain: 1, fadeIn: 1.5 });
     }
     this.textShown = true;
     this.applyText(i, false);

@@ -204,7 +204,7 @@ export default class Film extends Section {
     this.prevCopy = null;
   }
 
-  async load() { await Promise.all([this.plate.ready, this.sfx.load({ tear: 'media/film/seam-tear.flac' })]); }
+  async load() { await Promise.all([this.plate.ready, this.sfx.load({ tear: 'media/film/seam-tear.mp3' })]); }
 
   resize(w, h) {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
