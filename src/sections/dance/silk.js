@@ -163,7 +163,7 @@ export function makeSilk() {
     uRimDir: { value: new THREE.Vector3(0.35, 0.35, -0.87).normalize() },
     uKeyCol: { value: new THREE.Color(1.0, 0.8, 0.56) },
     // THEN: Kathak silk in bronze, saffron-gold, ivory and oxblood
-    uPalA: { value: cols(['#8a5426', '#c08a45', '#e6d3ae', '#6a1d17']) },
+    uPalA: { value: cols(['#7a3f17', '#b8772e', '#d6b783', '#5e1712']) },
     // BRIDGE: retro Bollywood sequins: deep rose, gold, wine, amber
     uPalB: { value: cols(['#9c2340', '#d3a24a', '#4e1230', '#c8642a']) },
     // NOW: clean daylight cloth: white, glass blue, graphite, cream

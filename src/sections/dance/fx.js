@@ -29,3 +29,12 @@ export class Reveal {
     s.filter = v >= 0.995 ? 'none' : `blur(${((1 - v) * this.blur).toFixed(2)}px)`;
   }
 }
+
+/** Fragment shader for a full-screen quad showing the previous section's last frame (seams). */
+export const FROM_FRAG = /* glsl */`
+  uniform sampler2D tPrev; uniform float uMix; varying vec2 vUv;
+  void main(){
+    vec3 c = texture2D(tPrev, vUv).rgb;
+    c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+    gl_FragColor = vec4(c, uMix);
+  }`;

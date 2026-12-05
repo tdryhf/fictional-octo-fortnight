@@ -11,7 +11,7 @@ import { Section } from '../../core/section.js';
 import { clamp, lerp, damp, ease, invLerp, screenQuad } from '../../core/util.js';
 import { makeSilk } from './silk.js';
 import { makeStage, FLOOR_R, SPOTS } from './stage.js';
-import { Reveal } from './fx.js';
+import { Reveal, FROM_FRAG } from './fx.js';
 import './dance.css';
 
 const KEY = [new THREE.Color(1.0, 0.78, 0.52), new THREE.Color(1.0, 0.6, 0.52), new THREE.Color(0.86, 0.93, 1.0)];
@@ -63,8 +63,9 @@ export default class Dance extends Section {
     this.fromMat = new THREE.ShaderMaterial({
       uniforms: { tPrev: { value: null }, uMix: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `uniform sampler2D tPrev; uniform float uMix; varying vec2 vUv;
-        void main(){ gl_FragColor = vec4(texture2D(tPrev, vUv).rgb, uMix); }`,
+      // from.tex holds the previous section's graded, display-referred (sRGB) pixels: decode to linear,
+      // and the grade's own sRGB encode (with toneMap 0 while it shows) gives back exactly that frame
+      fragmentShader: FROM_FRAG,
       transparent: true, depthTest: false, depthWrite: false,
     });
     this.fromQuad = screenQuad(this.fromMat); this.fromQuad.renderOrder = 99; this.fromQuad.visible = false;
@@ -136,7 +137,7 @@ export default class Dance extends Section {
       this.rTitle.set(false, true);
       this.showEra(i, true);
       this.root.classList.toggle('now', i === 2);
-    } else if (this.entry > 5) {
+    } else if (this.entry > 6.4) {
       this.showEra(i, false);
       this.root.classList.toggle('now', i === 2);
     }
@@ -160,12 +161,10 @@ export default class Dance extends Section {
       this.post.exposure = lerp(1, POST.exposure, k); this.post.grain = POST.grain * k;
       if (m <= 0.001) { this.fromQuad.visible = false; Object.assign(this.post, POST); }
     }
-    if (e < 6) {
-      this.rTitle.set(e > 1.1 && e < 4.9);
-      if (e > 4.9 && this.step === 0) this.showEra(0, false);
-      else if (e > 4.9) this.showEra(this.step, false);
+    if (e < 7.5) {
+      this.rTitle.set(e > 2.9 && e < 6.2);
+      if (e > 6.4) this.showEra(this.step, false);
     }
-    if (e >= 6 && this._entryDone !== true) { this._entryDone = true; }
     this.rTitle.update(dt); this.rEra.forEach((r) => r.update(dt));
 
     // ---- era blend ----
