@@ -12,14 +12,14 @@
   display: flex; align-items: center; gap: 1.6vh; }
 .dn-kicker span { color: var(--paper); opacity: 0.55; letter-spacing: 0.2em; }
 .dn-kicker::after { content: ''; width: 7vh; height: 1px; background: currentColor; opacity: 0.6; }
-.dn-style { font: 900 9.6vh/0.98 var(--serif); color: #fff3dc; margin-top: 2vh; letter-spacing: -0.012em;
+.dn-style { font: 900 8.2vh/0.98 var(--serif); color: #fff3dc; margin-top: 2vh; letter-spacing: -0.012em;
   text-shadow: 0 0.6vh 4vh rgba(0, 0, 0, 0.6); }
-.dn-line { font: italic 400 4.1vh/1.2 var(--serif-2); color: var(--paper); opacity: 0.86; margin-top: 1.6vh; }
+.dn-line { font: italic 400 3.8vh/1.2 var(--serif-2); color: var(--paper); opacity: 0.86; margin-top: 1.6vh; }
 
 /* BRIDGE: rose-gold */
 .dn-e1 .dn-kicker { color: #e8a78a; }
 .dn-e1 .dn-style { color: #ffe9d6; }
 /* NOW: the one place the show uses its poster face; glass-blue accent */
 .dn-e2 .dn-kicker { color: var(--future); }
-.dn-e2 .dn-style { white-space: nowrap; font: 400 11.5vh/0.95 var(--display); text-transform: uppercase; letter-spacing: 0.01em; color: #f4f8fb; }
+.dn-e2 .dn-style { white-space: nowrap; font: 400 10vh/0.95 var(--display); text-transform: uppercase; letter-spacing: 0.01em; color: #f4f8fb; }
 .dn-e2 .dn-line { font: 400 3.4vh/1.35 var(--sans); font-style: normal; letter-spacing: 0.01em; color: #dfe9f1; }

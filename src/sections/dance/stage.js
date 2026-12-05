@@ -7,7 +7,7 @@ export const FLOOR_R = 3.3;
 export const SPOTS = 30;
 
 const FLOOR_FRAG = /* glsl */`
-uniform float uSkin, uEra, uTime, uLight, uBeat, uSpotAmt;
+uniform float uSkin, uEra, uTime, uLight, uBeat, uSpotAmt, uBeatN, uBeatPh, uGrid;
 uniform vec3 uSpots[${SPOTS}];
 uniform vec3 uKeyCol;
 varying vec2 vP; varying vec3 vWP;
@@ -29,11 +29,17 @@ void main(){
   float petals = smoothstep(0.03, 0.0, abs(sin(ang*12.0))*r - 0.02) * smoothstep(0.35*R, 0.4*R, r) * smoothstep(0.72*R, 0.66*R, r);
   vec3 bronze = vec3(0.78,0.6,0.38);
   vec3 stage = lac + bronze*(rings*0.35 + petals*0.12)*(1.0-eC);
-  // NOW: clean graphite with crisp rings that pulse outward on the beat
-  vec3 graph = vec3(0.07,0.075,0.08) * (0.85 + 0.25*grain);
-  float pulse = 0.0;
-  for (int k=0;k<3;k++){ float ph = fract(uBeat*0.5 + float(k)/3.0); pulse += smoothstep(0.02,0.0,abs(r - ph*R*1.05)) * (1.0-ph); }
-  graph += vec3(0.62,0.85,1.0) * pulse * 0.35;
+  // NOW: clean graphite, and a grid of light (the silk lies on the floor as its lines) whose tiles
+  // fire on the beat: a scatter on most beats, a diamond from the dancer's feet on every fourth
+  vec3 graph = vec3(0.06,0.064,0.07) * (0.85 + 0.25*grain);
+  float G = 0.32;
+  vec2 cell = floor((vWP.xz + G*0.5) / G), f = fract((vWP.xz + G*0.5) / G) - 0.5;
+  float tile = smoothstep(0.5, 0.38, max(abs(f.x), abs(f.y)));
+  float hit = mod(uBeatN, 4.0) > 2.5 ? 1.0 : 0.0;
+  float man = abs(cell.x) + abs(cell.y);
+  float lit = mix(step(0.74, hash(cell + vec2(uBeatN*7.13, uBeatN*3.7))), step(abs(man - 1.0 - uBeatPh*7.0), 0.9), hit);
+  float decay = mix(pow(1.0 - uBeatPh, 2.2), 1.0 - smoothstep(0.6, 1.0, uBeatPh), hit);
+  graph += vec3(1.0, 0.97, 0.92) * tile * lit * decay * 0.5 * uGrid * smoothstep(R*0.97, R*0.9, r);
   stage = mix(stage, graph, eC);
   vec3 c = mix(stage, skin, uSkin);
   // the bronze hoop: the drum's counter-hoop becomes the floor's inlay rim
@@ -56,7 +62,7 @@ void main(){
 export function makeStage() {
   const group = new THREE.Group();
   const floorU = {
-    uSkin: { value: 1 }, uEra: { value: 0 }, uTime: { value: 0 }, uLight: { value: 1 }, uBeat: { value: 0 }, uSpotAmt: { value: 0 },
+    uSkin: { value: 1 }, uEra: { value: 0 }, uTime: { value: 0 }, uLight: { value: 1 }, uBeat: { value: 0 }, uSpotAmt: { value: 0 }, uBeatN: { value: 0 }, uBeatPh: { value: 0 }, uGrid: { value: 0 },
     uSpots: { value: Array.from({ length: SPOTS }, () => new THREE.Vector3()) },
     uKeyCol: { value: new THREE.Color(1.0, 0.8, 0.56) },
   };

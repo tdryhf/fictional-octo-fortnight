@@ -9,7 +9,7 @@ export const FREE = 6;     // long free trails (dupatta)
 const SEG = 120;
 
 const SHARED = /* glsl */`
-uniform float uTime, uMorph, uSpin, uFlare, uCount, uFree, uEra, uFlip;
+uniform float uTime, uMorph, uSpin, uFlare, uCount, uFree, uEra, uFlip, uSnap;
 attribute float aS, aSide, aRib;
 attribute vec3 aRand;
 
@@ -19,10 +19,13 @@ vec3 skirtPos(float s, float i, out vec3 wdir, out float width){
   float sp = pow(s, 0.85);
   float now = smoothstep(1.4, 2.0, uEra);
   float th = a + uSpin + s*(0.55 - 0.35*now)*fl;
-  float r = 0.14 + (1.45*fl + 0.32) * sp + mod(i, 2.0) * 0.045 * sp;
-  float wave = sin(th*6.0 - uTime*2.4 + aRand.y*6.0);
-  r += (0.075 - 0.04*now)*s*s*wave*fl;
-  float y = 2.3 - s*(2.05 - 0.95*fl*fl*sp) + (0.15 - 0.07*now)*s*s*fl*sin(th*4.0 - uTime*1.7);
+  // a bell, not a cone: narrow and close at the waist, opening fast towards a hem that the spin lifts
+  float bell = pow(s, 1.35);
+  float r = 0.13 + (1.5*fl + 0.3) * bell + mod(i, 2.0) * 0.02 * sp;
+  float wave = sin(th*5.0 - uTime*2.4 + aRand.y*6.0) + 0.5*sin(th*3.0 + uTime*1.3);
+  r += 0.11*s*s*wave*fl;
+  float drop = 2.05 - 0.95*fl*fl;
+  float y = 2.3 - drop*(1.0 - pow(1.0 - s, 1.7)) + 0.2*s*s*fl*sin(th*2.0 - uSpin*0.5 - uTime*1.7);
   wdir = vec3(-sin(th), 0.0, cos(th));
   width = (6.2831853*r/uCount)*1.18 + 0.008;
   return vec3(cos(th)*r, y, sin(th)*r);
@@ -46,6 +49,17 @@ vec3 floorPos(float s, float i, out vec3 wdir, out float width){
   width = fr ? 0.04 : (6.2831853*r/uCount)*1.1 + 0.01;
   return vec3(cos(th)*r, 0.012 + 0.004*aRand.y + s*0.01*sin(th*9.0), sin(th)*r);
 }
+// NOW: the silk snaps down and lies straight on the floor as the lines of a grid of light
+vec3 gridPos(float s, float i, out vec3 wdir, out float width){
+  float R = 3.2, G = 0.32;
+  float k = mod(i, 20.0); bool alongX = i < 20.0;
+  float c = -R + (k + 0.5) * G;
+  float half_ = sqrt(max(R*R - c*c, 0.0));
+  float a = mix(-half_, half_, s);
+  width = 0.024;
+  if (alongX) { wdir = vec3(0.0, 0.0, 1.0); return vec3(a, 0.014, c); }
+  wdir = vec3(1.0, 0.0, 0.0); return vec3(c, 0.016, a);
+}
 vec3 placeAt(float s, out vec3 wdir, out float width){
   float d = aRand.x * 0.4;
   float m = smoothstep(d, d + 0.6, uMorph); m = m*m*(3.0-2.0*m);
@@ -55,7 +69,15 @@ vec3 placeAt(float s, out vec3 wdir, out float width){
   vec3 lift = vec3(0.0, 1.1, 0.0) * sin(3.14159*m) * (0.5 + aRand.y) * s;
   wdir = normalize(mix(w0, w1, m));
   width = mix(wd0, wd1, m);
-  return mix(p0, p1, m) + lift;
+  vec3 p = mix(p0, p1, m) + lift;
+  // the snap: each ribbon goes in a hard, fast move, a few frames after the one before it
+  float sd = aRand.x * 0.35;
+  float g = clamp((uSnap - sd) / 0.4, 0.0, 1.0); g = 1.0 - pow(1.0 - g, 3.0);
+  if (g > 0.0 && aRib < uCount) {
+    vec3 wg; float wdg; vec3 pg = gridPos(s, aRib, wg, wdg);
+    p = mix(p, pg, g); wdir = normalize(mix(wdir, wg, g) + vec3(1e-5)); width = mix(width, wdg, g);
+  }
+  return p;
 }
 `;
 
@@ -75,7 +97,7 @@ void main(){
   if (aRib < uCount) {
     vec2 rd = normalize(p.xz + vec2(1e-5));
     float tilt = (mod(aRib, 2.0) * 2.0 - 1.0) * smoothstep(0.0, 0.25, aS);
-    W = normalize(W + vec3(rd.x, 0.0, rd.y) * 0.42 * tilt * smoothstep(0.2, 1.0, uMorph));
+    W = normalize(W + vec3(rd.x, 0.0, rd.y) * 0.16 * tilt * smoothstep(0.2, 1.0, uMorph) * (1.0 - uSnap));
   }
   vec3 pos = p + W * aSide * width * 0.5;
   pos.y *= uFlip;
@@ -89,7 +111,7 @@ void main(){
 `;
 
 const FRAG = /* glsl */`
-uniform float uTime, uCount, uOpacity, uEra, uFlip, uLight;
+uniform float uTime, uCount, uOpacity, uEra, uFlip, uLight, uSnap, uBeat;
 uniform vec3 uKeyDir, uRimDir, uKeyCol;
 uniform vec3 uPalA[4], uPalB[4], uPalC[4];
 varying float vS, vRib, vEdge, vDepth, vPal;
@@ -124,9 +146,16 @@ void main(){
   // BRIDGE: sequins catch the mirror ball
   float sq = hash2(floor(vec2(vS*260.0, (vEdge*0.5+0.5)*5.0 + hr*9.0)) + floor(uTime*9.0 + h*7.0));
   col += eB * step(0.975, sq) * vec3(1.0, 0.88, 0.7) * 3.0 * (0.3 + silk);
+  // THEN: a gold gota border on the hem that glints as it turns
+  float gota = smoothstep(0.955, 0.975, vS);
+  float gl = hash2(floor(vec2(vS*90.0, hr*7.0 + (vEdge*0.5+0.5)*3.0)) + floor(uTime*7.0));
+  col = mix(col, vec3(0.86, 0.62, 0.3) * uKeyCol * (0.6 + 0.9*silk), gota * eA * 0.85);
+  col += eA * gota * step(0.93, gl) * vec3(1.0, 0.86, 0.6) * 2.2;
+  // NOW: once flat on the floor, each line is a thin strip of cool white light that kicks on the beat
+  col = mix(col, vec3(0.78, 0.84, 0.9) * (0.28 + 0.85*uBeat), uSnap * (1.0 - step(uCount - 0.5, vRib)));
   col *= uLight;
   float a = uOpacity;
-  if (isFree) a *= smoothstep(0.0, 0.15, vS) * smoothstep(1.0, 0.7, vS) * 0.85;
+  if (isFree) a *= smoothstep(0.0, 0.15, vS) * smoothstep(1.0, 0.7, vS) * 0.85 * (1.0 - smoothstep(0.0, 0.5, uSnap));
   if (uFlip < 0.0) { col *= 0.35; a *= 0.55 * smoothstep(-2.2, 0.0, vWP.y); }
   gl_FragColor = vec4(col, a);
   #include <colorspace_fragment>
@@ -158,7 +187,7 @@ export function makeSilk() {
   const uniforms = {
     uTime: { value: 0 }, uMorph: { value: 1 }, uSpin: { value: 0 }, uFlare: { value: 0.85 },
     uCount: { value: SKIRT }, uFree: { value: FREE }, uEra: { value: 0 }, uFlip: { value: 1 },
-    uOpacity: { value: 1 }, uLight: { value: 1 },
+    uOpacity: { value: 1 }, uLight: { value: 1 }, uSnap: { value: 0 }, uBeat: { value: 0 },
     uKeyDir: { value: new THREE.Vector3(-0.5, 0.8, 0.35).normalize() },
     uRimDir: { value: new THREE.Vector3(0.35, 0.35, -0.87).normalize() },
     uKeyCol: { value: new THREE.Color(1.0, 0.8, 0.56) },

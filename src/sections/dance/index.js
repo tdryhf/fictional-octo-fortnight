@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, damp, ease, invLerp, screenQuad } from '../../core/util.js';
 import { makeSilk } from './silk.js';
+import { makeDancer } from './dancer.js';
 import { makeStage, FLOOR_R, SPOTS } from './stage.js';
 import { Reveal, FROM_FRAG } from './fx.js';
 import './dance.css';
@@ -18,6 +19,10 @@ const KEY = [new THREE.Color(1.0, 0.78, 0.52), new THREE.Color(1.0, 0.6, 0.52), 
 const CONE = [new THREE.Color(1.0, 0.84, 0.62), new THREE.Color(1.0, 0.72, 0.62), new THREE.Color(0.85, 0.93, 1.0)];
 const ERA_SPIN = [0.62, 0.95, 1.4];
 const ERA_FLARE = [0.8, 0.93, 1.0];
+// the dancer's body (near-black, tinted) and the light that edges it, per era
+const BODY = [new THREE.Color(0.07, 0.035, 0.022), new THREE.Color(0.075, 0.03, 0.04), new THREE.Color(0.035, 0.04, 0.05)];
+const RIM = [new THREE.Color(1.0, 0.78, 0.5), new THREE.Color(1.0, 0.66, 0.6), new THREE.Color(0.82, 0.92, 1.0)];
+const BPM = 95;
 const BG = [new THREE.Color(0x070504), new THREE.Color(0x0a0507), new THREE.Color(0x05070a)];
 // camera height at which the drumhead's diameter exactly fills the screen height (fov 40)
 const TOP_H = FLOOR_R / Math.tan(THREE.MathUtils.degToRad(20));
@@ -39,6 +44,8 @@ export default class Dance extends Section {
     this.scene.add(this.stage.group);
     this.silk = makeSilk();
     this.scene.add(this.silk.mirror, this.silk.mesh);
+    this.dancer = makeDancer();
+    this.scene.add(this.dancer.mirror, this.dancer.group);
 
     // the spots that lift off the floor on the way out (seam 7)
     const lg = new THREE.BufferGeometry();
@@ -71,7 +78,7 @@ export default class Dance extends Section {
     this.fromQuad = screenQuad(this.fromMat); this.fromQuad.renderOrder = 99; this.fromQuad.visible = false;
     this.scene.add(this.fromQuad);
 
-    this.v = { era: 0, spin: 0, spinSpeed: ERA_SPIN[0], flare: ERA_FLARE[0], ballY: 11, spotAmt: 0, light: 1, beatAmt: 0 };
+    this.v = { snap: 0, era: 0, spin: 0, spinSpeed: ERA_SPIN[0], flare: ERA_FLARE[0], ballY: 11, spotAmt: 0, light: 1, beatAmt: 0 };
     this.target = { era: 0, ballY: 11, spotAmt: 0 };
     this.key = KEY[0].clone(); this.cone = CONE[0].clone();
     this.entry = 99; this.leaving = false; this.spotKeep = 1;
@@ -114,7 +121,7 @@ export default class Dance extends Section {
     this.leaving = false; this.spotKeep = 1;
     this.v.light = 1; this.liftU.uAmt.value = 0; this.lift.visible = false;
     this.root.classList.remove('out');
-    this.v.spin = 0; this.v.era = 0; this.v.ballY = 11; this.v.spotAmt = 0;
+    this.v.spin = 0; this.v.snap = 0; this.v.era = 0; this.v.ballY = 11; this.v.spotAmt = 0;
     this.rTitle.set(false, true); this.showEra(-1, true);
     this.hasFrom = !!(from && from.raw);
     this.fromQuad.visible = this.hasFrom;
@@ -127,12 +134,14 @@ export default class Dance extends Section {
   setStep(i, instant = false) {
     this.step = i;
     this.target.era = i;
-    this.target.ballY = i >= 1 ? 3.3 : 11;
-    this.target.spotAmt = i >= 1 ? 1 : 0;
+    // the mirror ball belongs to the retro era: it comes down for BRIDGE and goes back up for NOW
+    this.target.ballY = i === 1 ? 5.0 : 11;
+    this.target.spotAmt = i === 1 ? 1 : 0;
     if (instant) {
       this.entry = 99;
-      Object.assign(this.v, { era: i, ballY: this.target.ballY, spotAmt: this.target.spotAmt, spinSpeed: ERA_SPIN[i], flare: ERA_FLARE[i] });
+      Object.assign(this.v, { snap: i === 2 ? 1 : 0, era: i, ballY: this.target.ballY, spotAmt: this.target.spotAmt, spinSpeed: ERA_SPIN[i], flare: ERA_FLARE[i] });
       this.key.copy(KEY[i]); this.cone.copy(CONE[i]); this.scene.background.copy(BG[i]);
+      this.dancer.uniforms.uBody.value.copy(BODY[i]); this.dancer.uniforms.uRimCol.value.copy(RIM[i]);
       this.fromQuad.visible = false;
       this.rTitle.set(false, true);
       this.showEra(i, true);
@@ -176,25 +185,39 @@ export default class Dance extends Section {
     v.flare = damp(v.flare, ERA_FLARE[ei], 1.2, dt);
     const kk = 1 - Math.exp(-1.5 * dt);
     this.key.lerp(KEY[ei], kk); this.cone.lerp(CONE[ei], kk); this.scene.background.lerp(BG[ei], kk);
+    const D = this.dancer.uniforms;
+    D.uBody.value.lerp(BODY[ei], kk); D.uRimCol.value.lerp(RIM[ei], kk);
+    // NOW: the silk snaps to the floor at a steady rate (each ribbon's own move is the hard part)
+    const snapT = ei === 2 ? 1 : 0;
+    v.snap = v.snap < snapT ? Math.min(snapT, v.snap + dt * 1.3) : Math.max(snapT, v.snap - dt * 0.9);
     this.scene.fog.color.copy(this.scene.background);
     v.spin += dt * v.spinSpeed * (0.35 + 0.65 * morph);
 
     // beat (95 BPM) only in NOW
     const nowAmt = clamp(v.era - 1);
-    const bp = (t * 95 / 60) % 1;
+    const bt = t * BPM / 60, beatN = Math.floor(bt), bp = bt - beatN;
     const beat = Math.pow(1 - bp, 6) * nowAmt;
+    const hit = Math.pow(1 - bp, 5) * (beatN % 4 === 3 ? 1.6 : 1) * nowAmt;
 
     // ---- uniforms ----
     U.uTime.value = t; U.uMorph.value = morph; U.uSpin.value = v.spin; U.uFlare.value = v.flare * (0.94 + beat * 0.06);
     U.uEra.value = v.era; U.uLight.value = v.light; U.uKeyCol.value.copy(this.key);
     U.uOpacity.value = clamp(invLerp(1.4, 2.6, e));
+    U.uSnap.value = v.snap; U.uBeat.value = beat;
+    D.uKeyCol.value.copy(this.key); D.uLight.value = v.light;
+    // the dancer rises out of the silk's waistband as the skirt lifts; its reflection fades out in NOW,
+    // where the camera is too low for a floor mirror to read
+    const sink = (1 - ease.glide(invLerp(2.9, 5.0, e))) * 2.0;
+    D.uOpacity.value = 1; D.uClipY.value = sink > 0.01 ? 2.25 : -10; D.uMirror.value = 1 - nowAmt;
+    this.dancer.bellU.uTime.value = t;
     const F = S.floorU;
     F.uSkin.value = skin; F.uEra.value = v.era; F.uTime.value = t; F.uLight.value = v.light; F.uBeat.value = beat;
     F.uSpotAmt.value = v.spotAmt * this.spotKeep; F.uKeyCol.value.copy(this.key);
+    F.uBeatN.value = beatN; F.uBeatPh.value = bp; F.uGrid.value = v.snap * v.light;
     S.coneU.uOpacity.value = (1 - skin) * v.light * (1 - 0.45 * clamp(v.era - 1)); S.coneU.uCol.value.copy(this.cone);
     S.dustU.uTime.value = t; S.dustU.uOpacity.value = (1 - skin) * v.light;
     const px = this.ctx.renderer.getPixelRatio() * this.h / 1080;
-    S.dustU.uPx.value = px; S.glintU.uPx.value = px; this.liftU.uPx.value = px;
+    S.dustU.uPx.value = px; S.glintU.uPx.value = px; this.liftU.uPx.value = px; this.dancer.bellU.uPx.value = px;
     S.glintU.uTime.value = t; S.glintU.uAmt.value = clamp(v.spotAmt * 1.2) * v.light;
     S.beamU.uAmt.value = v.spotAmt * this.spotKeep * v.light * (1 - 0.5 * nowAmt);
     S.ball.position.y = v.ballY + Math.sin(t * 0.6) * 0.03;
@@ -202,19 +225,23 @@ export default class Dance extends Section {
     S.updateSpots(t, v.spin * 0.35, v.spotAmt * this.spotKeep);
 
     // ---- camera: straight down at the drumhead → three-quarter view with a slow orbit ----
-    const elev = lerp(Math.PI / 2 - 0.0008, THREE.MathUtils.degToRad(17), rise);
-    const dist = lerp(TOP_H, 8.9, rise);
+    // NOW drops low, close to the floor, looking up at the dancer, and hits on the beat
+    const elev = lerp(Math.PI / 2 - 0.0008, THREE.MathUtils.degToRad(lerp(15, 3.5, nowAmt)), rise);
+    const dist = lerp(TOP_H, lerp(11.6, 9.9, nowAmt) - hit * 0.4, rise);
     const az = 0.15 * Math.sin(t * 0.07) + rise * (0.22 + t * 0.018);
-    const ty = lerp(0, 1.1, rise);
+    const ty = lerp(0, lerp(1.95, 1.75, nowAmt), rise);
+    this.dancer.pose(v.era, v.spin, beatN, bp, az, sink);
+    const fov = 40 - 2.6 * hit;
+    if (Math.abs(this.camera.fov - fov) > 1e-4) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     const cam = this.camera;
     cam.position.set(Math.sin(az) * Math.cos(elev) * dist, ty + Math.sin(elev) * dist, Math.cos(az) * Math.cos(elev) * dist);
     // breathing drift so the frame is never dead still
-    cam.position.y += Math.sin(t * 0.21) * 0.04 * rise;
+    cam.position.y += Math.sin(t * 0.21) * 0.04 * rise + hit * 0.04;
     this._look.set(0, ty, 0);
     cam.up.set(0, 1, 0);
     cam.lookAt(this._look);
     // put the dancer right of centre once the words arrive on the left
-    const off = -0.17 * this.w * rise;
+    const off = -0.27 * this.w * rise;
     if (Math.abs(off) > 0.5) cam.setViewOffset(this.w, this.h, off, 0, this.w, this.h);
     else cam.clearViewOffset();
   }
@@ -223,11 +250,16 @@ export default class Dance extends Section {
     this.leaving = true;
     this.root.classList.add('out');
     this.rTitle.set(false); this.showEra(-1, false);
-    // freeze where the spots are now; if there are none (left from step 0) use a ring on the floor
+    // freeze where the spots are now; from NOW, use tiles of the light grid; otherwise a ring on the floor
     const sp = this.stage.spots;
     let any = 0; for (const s of sp) any += s.a;
+    const fromGrid = this.v.snap > 0.5;
     for (let i = 0; i < SPOTS; i++) {
-      if (any > 0.5) { this.liftPos[i * 3] = sp[i].pos.x; this.liftPos[i * 3 + 2] = sp[i].pos.z; this.liftA[i] = clamp(sp[i].a); }
+      if (fromGrid) {
+        const a = i * 2.39996, r = 0.55 + 2.45 * Math.sqrt((i + 0.5) / SPOTS);
+        this.liftPos[i * 3] = Math.round(Math.cos(a) * r / 0.32) * 0.32; this.liftPos[i * 3 + 2] = Math.round(Math.sin(a) * r / 0.32) * 0.32;
+        this.liftA[i] = 0.85;
+      } else if (any > 0.5) { this.liftPos[i * 3] = sp[i].pos.x; this.liftPos[i * 3 + 2] = sp[i].pos.z; this.liftA[i] = clamp(sp[i].a); }
       else { const a = (i / SPOTS) * Math.PI * 2; this.liftPos[i * 3] = Math.cos(a) * 2.2; this.liftPos[i * 3 + 2] = Math.sin(a) * 2.2; this.liftA[i] = 0.8; }
       this.liftPos[i * 3 + 1] = 0.02;
     }
@@ -261,6 +293,7 @@ export default class Dance extends Section {
     this.leaving = false; this.v.light = 1; this.spotKeep = 1;
     this.liftU.uAmt.value = 0; this.lift.visible = false;
     this.camera.clearViewOffset();
+    this.camera.fov = 40; this.camera.updateProjectionMatrix();
     Object.assign(this.post, POST);
   }
 
