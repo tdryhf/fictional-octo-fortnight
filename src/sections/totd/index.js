@@ -483,8 +483,8 @@ export default class Thought extends Section {
       cam.z = this.D0 * 0.95;
       // the copier lamp: solo passes, then a fast strobe while the flood pours out
       let solo = null; for (const p of this.passes) if (T >= p.t && T < p.t + p.dur) solo = p;
-      if (solo) { barX = (T - solo.t) / solo.dur; barI = 2.4 * Math.sqrt(Math.sin(Math.PI * barX)); }
-      else if (T >= this.floodA && T < this.floodB) { const f = (T - this.floodA) * 5.5; barX = 1 - Math.abs((f % 2) - 1); barI = 2.2 * (1 - seg(T, this.floodB - 0.3, this.floodB)); }
+      if (solo) { barX = (T - solo.t) / solo.dur; barI = 1.5 * Math.sqrt(Math.sin(Math.PI * barX)); }
+      else if (T >= this.floodA && T < this.floodB) { const f = (T - this.floodA) * 5.5; barX = 1 - Math.abs((f % 2) - 1); barI = 1.25 * (1 - seg(T, this.floodB - 0.3, this.floodB)); }
       barX = barX * 1.1 - 0.05;
       for (const p of this.passes) if (this.hit(T, p.t)) this.sfx.copierPass(0, p.dur, 0.13);
       if (this.hit(T, this.floodA)) { this.sfx.copierPass(0, this.floodB - this.floodA, 0.12); for (let i = 0; i < 14; i++) this.sfx.paper(i * 0.18, 0.05, 0.3); }
@@ -504,7 +504,8 @@ export default class Thought extends Section {
       if (this.cap.classList.contains('on')) this.cap.classList.remove('on');
       if (this.hit(T, 0.1)) { for (let i = 0; i < 7; i++) this.sfx.relay(0.08 + i * 0.16, 0.09); }
       // a warm spot finds the original; it warms back up, rises out of the field and turns to us
-      spotI = 6 * smooth(seg(T, 1.9, 2.3)) * (T > 1.9 && T < 2.2 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
+      // strong enough to pick the sheet out of the dark field, then easing off so the final page isn't blown out
+      spotI = lerp(2.2, 0.3, smooth(seg(T, 2.6, 4.4))) * smooth(seg(T, 1.9, 2.3)) * (T > 1.9 && T < 2.2 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
       warm = lerp(0.15, 1, smooth(seg(T, 2.0, 2.8)));
       fieldMix = 1 - smooth(seg(T, 2.2, 3.6));
       const op = seg(T, 2.3, 4.1);

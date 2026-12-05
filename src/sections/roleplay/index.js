@@ -75,15 +75,15 @@ void main(){
     col *= mix(0.25, 1.0, clamp(N.z, 0.0, 1.0));
     float d = min(min(vUv.x, 1.0 - vUv.x)*uTilePx.x, min(vUv.y, 1.0 - vUv.y)*uTilePx.y);
     float k = clamp((uT - vInfo.w)/0.22, 0.0, 1.0);
-    float burn = k*(1.0 - smoothstep(0.0, 3.0, d)) + k*0.35*(1.0 - smoothstep(0.0, 14.0, d));
+    float burn = k*(1.0 - smoothstep(0.0, 3.0, d)) + k*0.15*(1.0 - smoothstep(0.0, 14.0, d));
     col = mix(col, col*0.2, k*(1.0 - smoothstep(0.0, 1.2, d)));
     col += uCrack*burn*(1.0 - smoothstep(0.6, 1.0, (uT - vInfo.w)/1.2));
   } else {
     vec2 u = vUv; if (!front) u.x = 1.0 - u.x;
-    float cell = vInfo.x;
+    float cell = floor(vInfo.x + 0.5);   // varyings are not exact: snap to the cell
     vec2 cuv = vec2((mod(cell, 4.0) + u.x)/4.0, 1.0 - (floor(cell/4.0) + 1.0 - u.y)/4.0);
     float ink = texture2D(tAtlas, cuv).a;
-    float t = vInfo.y;
+    float t = floor(vInfo.y + 0.5);
     vec3 paper = t < 0.5 ? uP0 : t < 1.5 ? uP1 : t < 2.5 ? uP2 : uP3;
     float seed = vInfo.z*91.7;
     paper *= 0.9 + 0.1*fbm(u*vec2(26.0, 10.0) + seed) + 0.04*(vnoise(u*vec2(180.0, 70.0) + seed) - 0.5);
@@ -472,7 +472,7 @@ export default class Roleplay extends Section {
     this.labels.geometry.attributes.aTile.needsUpdate = true;
     this.labels.geometry.attributes.aInfo.needsUpdate = true;
     this.dustMat.uniforms.uPx.value = Math.max(1.5, this.ctx.size.h / 540) * 1.6;
-    this.titleFit = Math.min(1, (0.55 * Wv) / 7.2);
+    this.titleFit = clamp(0.67 + 0.194 * (Wv - 8.4), 0.67, 1);   // 4:3 .. 16:10: clear the side labels
   }
 
   // ------------------------------------------------------------------------------ lifecycle
@@ -660,7 +660,7 @@ export default class Roleplay extends Section {
         const k = seg(T, it.openDelay, it.openDelay + 1.7), e = ease.glide(k);
         p.lerpVectors(it.hangP, it.openP, e);
         const sw = 1 - e * 0.6;
-        q.setFromAxisAngle(AY, Math.PI + it.dir * 1.12 * e).multiply(qa.setFromAxisAngle(AZ, (it.s2 - 0.5) * 0.09 + Math.sin(Math.PI * k) * 0.12 * it.dir))
+        q.setFromAxisAngle(AY, Math.PI + it.dir * 0.8 * e).multiply(qa.setFromAxisAngle(AZ, (it.s2 - 0.5) * 0.09 + Math.sin(Math.PI * k) * 0.12 * it.dir))
           .multiply(qb.setFromAxisAngle(AY, swayA * sw)).multiply(qa.setFromAxisAngle(AZ, swayZ * sw));
         bend = Math.sin(Math.PI * k) * 0.2 * it.dir;
       } else {
@@ -669,7 +669,7 @@ export default class Roleplay extends Section {
         p.x = lerp(it.openP.x, it.floorP.x, smooth(k)) + Math.sin(k * Math.PI * 3 + it.s1 * 6) * 0.25 * (1 - k) * Math.min(k * 4, 1);
         p.y = lerp(it.openP.y + jolt, it.floorP.y, k * k);
         p.z = lerp(it.openP.z, it.floorP.z, smooth(k));
-        qa.setFromAxisAngle(AY, Math.PI + it.dir * 1.12).multiply(qb.setFromAxisAngle(AZ, (it.s2 - 0.5) * 0.09));
+        qa.setFromAxisAngle(AY, Math.PI + it.dir * 0.8).multiply(qb.setFromAxisAngle(AZ, (it.s2 - 0.5) * 0.09));
         if (k <= 0) qa.multiply(qb.setFromAxisAngle(AY, swayA * 0.4)).multiply(this._q.setFromAxisAngle(AZ, swayZ * 0.4));
         q.slerpQuaternions(qa, it.floorQ, smoother(k));
         q.multiply(qb.setFromAxisAngle(AZ, Math.sin(k * Math.PI * 2 + it.s4 * 6) * 0.6 * (1 - k) * Math.min(k * 3, 1)));
