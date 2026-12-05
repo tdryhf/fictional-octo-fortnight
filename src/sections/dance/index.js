@@ -63,7 +63,7 @@ export default class Dance extends Section {
     this.fromMat = new THREE.ShaderMaterial({
       uniforms: { tPrev: { value: null }, uMix: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      // from.tex holds the previous section's graded, display-referred (sRGB) pixels: decode to linear,
+      // from.raw holds the previous section's graded, display-referred (sRGB) pixels: decode to linear,
       // and the grade's own sRGB encode (with toneMap 0 while it shows) gives back exactly that frame
       fragmentShader: FROM_FRAG,
       transparent: true, depthTest: false, depthWrite: false,
@@ -116,9 +116,9 @@ export default class Dance extends Section {
     this.root.classList.remove('out');
     this.v.spin = 0; this.v.era = 0; this.v.ballY = 11; this.v.spotAmt = 0;
     this.rTitle.set(false, true); this.showEra(-1, true);
-    this.hasFrom = !!(from && from.tex);
+    this.hasFrom = !!(from && from.raw);
     this.fromQuad.visible = this.hasFrom;
-    this.fromMat.uniforms.tPrev.value = this.hasFrom ? from.tex : null;
+    this.fromMat.uniforms.tPrev.value = this.hasFrom ? from.raw : null;
     this.fromMat.uniforms.uMix.value = this.hasFrom ? 1 : 0;
     this.entry = 0;
     this.setStep(0, false);

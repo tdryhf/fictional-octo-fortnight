@@ -81,9 +81,9 @@ export default class Anthem extends Section {
 
   enter(from) {
     this.root.classList.remove('out');
-    this.hasFrom = !!(from && from.tex);
+    this.hasFrom = !!(from && from.raw);
     this.fromQuad.visible = this.hasFrom;
-    this.fromMat.uniforms.tPrev.value = this.hasFrom ? from.tex : null;
+    this.fromMat.uniforms.tPrev.value = this.hasFrom ? from.raw : null;
     this.fromMat.uniforms.uMix.value = this.hasFrom ? 1 : 0;
     this.rCall.set(false, true); this.rTitle.set(false, true);
     this._wordsDue = -1;
