@@ -16,11 +16,11 @@ const SEAM = { glow: [0.2, 1.4], part: [1.0, 4.2], crest: 4.8, text: 5.2, bed: 5
 const CSS = /* css */`
 .pr { position:absolute; inset:0; text-align:center; color:var(--paper); }
 .pr > * { position:absolute; left:0; right:0; margin:0 auto; will-change: transform, opacity, filter; }
-.pr-kicker { top:19vh; font:700 2.6vh var(--mono); letter-spacing:.55em; text-transform:uppercase; color:var(--bronze); padding-left:.55em; }
+.pr-kicker { top:17.5vh; font:700 3.2vh var(--mono); letter-spacing:.42em; text-transform:uppercase; color:var(--bronze); padding-left:.42em; }
 .pr-title { top:22.5vh; font:400 9.6vh/1.1 var(--serif); color:#fff3dc; letter-spacing:.01em;
   text-shadow: 0 0 4vh rgba(0,0,0,.55); }
 .pr-rule { top:36.5vh; width:16vw; height:1px; background:linear-gradient(90deg, transparent, var(--bronze-hi), transparent); }
-.pr-instr { top:40vh; font:italic 400 4.4vh/1.3 var(--serif-2); color:var(--paper); text-shadow:0 0 3vh rgba(0,0,0,.6); }
+.pr-instr { top:40vh; font:italic 400 5.2vh/1.3 var(--serif-2); color:var(--paper); text-shadow:0 0 3vh rgba(0,0,0,.6); }
 .pr-lines { top:20.5vh; }
 .pr-line { display:block; font:400 4.7vh/1.36 var(--serif-2); color:#f6ecd8; text-shadow:0 0 2.4vh rgba(0,0,0,.65); }
 .pr-close { top:61vh; font:italic 400 4.5vh/1.3 var(--serif); color:var(--dawn); text-shadow:0 0 1.2vh rgba(0,0,0,.9), 0 0 4vh rgba(0,0,0,.8); }
