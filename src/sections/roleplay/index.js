@@ -651,7 +651,8 @@ export default class Roleplay extends Section {
   updateBlank(t, k, L) {
     const p = this._v, q = this._q, m = this._m;
     const gone = L >= 0 ? ease.glide(seg(L, 0, 0.9)) : 0;
-    p.set(0, lerp(this.Hv * 0.75, -0.95, k), STAGE_Z + 0.9);
+    // it comes down behind the title (letters pass in front of it), then steps forward below the words
+    p.set(0, lerp(this.Hv * 0.75, -2.25, k), lerp(STAGE_Z - 0.6, STAGE_Z + 0.9, smooth(seg(k, 0.72, 1))));
     p.y = lerp(p.y, 0, gone); p.z = lerp(p.z, 0.04, gone);
     q.setFromAxisAngle(AY, Math.PI + Math.sin(t * 0.45) * 0.35 * (1 - gone)).multiply(this._qa.setFromAxisAngle(AZ, Math.sin(t * 0.8) * 0.03));
     const sc = (k > 0.001 ? 1.25 : 0.0001) * (1 - gone) + 0.0001;

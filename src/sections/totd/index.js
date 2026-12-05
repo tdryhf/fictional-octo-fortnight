@@ -484,7 +484,7 @@ export default class Thought extends Section {
       // the copier lamp: solo passes, then a fast strobe while the flood pours out
       let solo = null; for (const p of this.passes) if (T >= p.t && T < p.t + p.dur) solo = p;
       if (solo) { barX = (T - solo.t) / solo.dur; barI = 1.5 * Math.sqrt(Math.sin(Math.PI * barX)); }
-      else if (T >= this.floodA && T < this.floodB) { const f = (T - this.floodA) * 5.5; barX = 1 - Math.abs((f % 2) - 1); barI = 1.25 * (1 - seg(T, this.floodB - 0.3, this.floodB)); }
+      else if (T >= this.floodA && T < this.floodB) { const f = (T - this.floodA) * 5.5; barX = 1 - Math.abs((f % 2) - 1); barI = 0.95 * (1 - seg(T, this.floodB - 0.3, this.floodB)); }
       barX = barX * 1.1 - 0.05;
       for (const p of this.passes) if (this.hit(T, p.t)) this.sfx.copierPass(0, p.dur, 0.13);
       if (this.hit(T, this.floodA)) { this.sfx.copierPass(0, this.floodB - this.floodA, 0.12); for (let i = 0; i < 14; i++) this.sfx.paper(i * 0.18, 0.05, 0.3); }
