@@ -574,7 +574,7 @@ export default class Thought extends Section {
     P.uReveal.value.set(titleR, lineR, finalR, stampR);
     P.uTitleGone.value = titleGone; P.uLineXf.value.set(lineXf, lineLift);
     P.uWarm.value = warm; P.uLight.value = light; P.uFlare.value = flare; P.uDawnS.value = dawnS; P.uFlutter.value = flutter;
-    P.uBarX.value = barX; P.uBarI.value = barI * 0.12;
+    P.uBarX.value = barX; P.uBarI.value = barI * 0.22;
     P.uSpotI.value = spotI; P.uSpotPos.value.set(sheetP.x - 1.5, sheetP.y + 5, sheetP.z + 4);
     // while it lies among the copies the original takes the field's cold light
     P.uKeyDir.value.set(-0.35, 0.45, 1).lerp(C.uKeyDir.value, fieldMix);
