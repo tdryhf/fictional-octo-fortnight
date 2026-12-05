@@ -41,6 +41,13 @@ export class Section {
   /** Called every frame while live. dt is clamped to <= 1/20 s. */
   update(t, dt) {}
 
+  /**
+   * The presenter clicked "next" while this step's reveal is still building. If a payoff the
+   * audience must read is not on screen yet, jump the build to its settled state and return true
+   * (the click is used up). Return false to let the click advance as normal.
+   */
+  hurry() { return false; }
+
   /** Mouse wheel / trackpad. Return true if consumed. */
   wheel(dy) { return false; }
 

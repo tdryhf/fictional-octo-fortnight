@@ -40,6 +40,7 @@ Each folder's `index.js` default-exports a class extending `Section` (`src/core/
   `state` is what the previous `leave()` returned. Both are `null` on a dev jump or when going back: always handle that.
   `from.tex` is overwritten at the next hand-off; copy it if you need it longer than your entry.
 - `setStep(i, instant)` click-stop i; `instant` = jump to that step's settled state (used going back).
+- `hurry()` optional: called on a click while a reveal is still building. Settle the reveal and return true to use up the click, so an impatient presenter never skips a line the hall hasn't read. Default false.
 - `update(t, dt)` every frame. `wheel(dy)` optional (the band uses it).
 - `async leave()` the outgoing half of your seam; resolve when the frame to hand over is on screen (≤ 1.5 s). Fade your DOM text out first: the capture only sees WebGL.
 - `exit()` pause your media, fade your bus, stop loops.
