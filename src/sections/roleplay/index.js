@@ -203,6 +203,28 @@ void main(){
 }`;
 
 // ---------------------------------------------------------------------------------- textures
+/** fillText, but draws "→" as a path: the label font has no arrow glyph. */
+function drawLine(g, text, x, y, size) {
+  if (!text.includes('→')) { g.fillText(text, x, y); return; }
+  const parts = text.split('→').map((p) => p.trim());
+  const aw = size * 0.78, gap = size * 0.18;
+  const ws = parts.map((p) => (p ? g.measureText(p).width : 0));
+  const total = ws.reduce((a, b) => a + b, 0) + (parts.length - 1) * (aw + gap * 2);
+  let cx = x - total / 2;
+  g.save(); g.textAlign = 'left';
+  parts.forEach((p, i) => {
+    if (p) g.fillText(p, cx, y);
+    cx += ws[i];
+    if (i < parts.length - 1) {
+      const ax = cx + gap, h = size * 0.13;
+      g.fillRect(ax, y - h / 2, aw * 0.72, h);
+      g.beginPath(); g.moveTo(ax + aw, y); g.lineTo(ax + aw * 0.55, y - size * 0.3); g.lineTo(ax + aw * 0.55, y + size * 0.3); g.closePath(); g.fill();
+      cx += aw + gap * 2;
+    }
+  });
+  g.restore();
+}
+
 function buildAtlas(labels) {
   const CWd = 512, CHt = 200;
   const c = document.createElement('canvas'); c.width = CWd * 4; c.height = CHt * 4;
@@ -227,13 +249,13 @@ function buildAtlas(labels) {
       }
       lines = best.l;
     }
-    let size = lines.length === 1 ? 84 : 58;
+    let size = lines.length === 1 ? 84 : 62;
     g.font = `400 ${size}px "Anton"`;
     const widest = Math.max(...lines.map((l) => g.measureText(l).width));
     if (widest > 430) { size = Math.floor(size * 430 / widest); g.font = `400 ${size}px "Anton"`; }
     if ('letterSpacing' in g) g.letterSpacing = '2px';
-    const cy = 118, lh = size * 1.02;
-    lines.forEach((l, k) => g.fillText(l, CWd / 2, cy + (k - (lines.length - 1) / 2) * lh));
+    const cy = lines.length === 1 ? 116 : 114, lh = size * 1.02;
+    lines.forEach((l, k) => drawLine(g, l, CWd / 2, cy + (k - (lines.length - 1) / 2) * lh, size));
     g.restore();
   });
   const t = new THREE.CanvasTexture(c);
@@ -257,7 +279,7 @@ function vinylLabel() {
   g.font = '900 150px "Playfair Display"'; g.fillText('CLASS 8I', m, m - 140);
   g.fillRect(m - 180, m - 40, 360, 4);
   if ('letterSpacing' in g) g.letterSpacing = '8px';
-  g.font = '700 40px "Space Mono"'; g.fillText('33⅓ RPM', m, m + 230);
+  g.font = '700 40px "Space Mono"'; g.fillText('33 1/3 RPM', m, m + 230);
   g.font = '400 30px "Space Mono"'; g.fillText('ASSEMBLY · 11 · 12 · 2026', m, m + 300);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
@@ -289,8 +311,8 @@ export default class Roleplay extends Section {
     this.post = { toneMap: 0, bloom: 0, bloomThreshold: 0.8, bloomRadius: 0.6, vignette: 0, grain: 0.03 };
     this.camera.fov = FOV; this.camera.near = 0.1; this.camera.far = 200; this.camera.updateProjectionMatrix();
     this.sfx = new Sfx(ctx.audio, 'roleplay', 0.6);
-    this.stepT = 0; this.lastT = 0; this.mode = 'shatter'; this.leaving = false; this.leaveT0 = 0;
-    this.angle = 0; this.omega = 0; this.Hv = 6; this.Wv = 10; this.RV = 2;
+    this.stepT = 0; this.lastT = 0; this.hold = -1; this.mode = 'shatter'; this.leaving = false; this.leaveT0 = 0;
+    this.angle = 0; this.omega = 0; this.titleFit = 1; this.Hv = 6; this.Wv = 10; this.RV = 2;
     // scratch, so a frame allocates nothing
     this._m = new THREE.Matrix4(); this._s = new THREE.Vector3();
     this._q = new THREE.Quaternion(); this._qa = new THREE.Quaternion(); this._qb = new THREE.Quaternion();
@@ -408,7 +430,7 @@ export default class Roleplay extends Section {
     const sg = new THREE.BufferGeometry();
     this.strAttr = new THREE.BufferAttribute(this.strPos, 3); this.strAttr.setUsage(THREE.DynamicDrawUsage);
     sg.setAttribute('position', this.strAttr);
-    this.strMat = new THREE.LineBasicMaterial({ color: 0xd9c8a8, transparent: true, opacity: 0.5, depthWrite: false });
+    this.strMat = new THREE.LineBasicMaterial({ color: 0xe9dcc0, transparent: true, opacity: 0.85, depthWrite: false });
     this.strings = new THREE.LineSegments(sg, this.strMat); this.strings.frustumCulled = false; S.add(this.strings);
 
     // the record the band takes over
@@ -425,7 +447,7 @@ export default class Roleplay extends Section {
     const Hv = (this.Hv = 2 * DZ * tan), Wv = (this.Wv = Hv * this.camera.aspect);
     this.RV = (VINYL_FRAC / 2) * Hv;
     const tw = Wv / COLS, th = Hv / ROWS;
-    this.LH = Math.min((0.9 * tw) / LABEL_ASPECT, 0.78 * th); this.LW = this.LH * LABEL_ASPECT;
+    this.LH = Math.min((0.98 * tw) / LABEL_ASPECT, 0.85 * th); this.LW = this.LH * LABEL_ASPECT;
     this.tileW = tw; this.tileH = th;
     this.labelMat.uniforms.uTilePx.value.set(this.ctx.size.w / COLS, this.ctx.size.h / ROWS);
     for (let i = 0; i < N; i++) {
@@ -450,6 +472,7 @@ export default class Roleplay extends Section {
     this.labels.geometry.attributes.aTile.needsUpdate = true;
     this.labels.geometry.attributes.aInfo.needsUpdate = true;
     this.dustMat.uniforms.uPx.value = Math.max(1.5, this.ctx.size.h / 540) * 1.6;
+    this.titleFit = Math.min(1, (0.55 * Wv) / 7.2);
   }
 
   // ------------------------------------------------------------------------------ lifecycle
@@ -463,7 +486,7 @@ export default class Roleplay extends Section {
     this.labelMat.uniforms.tFrame.value = tex || this.atlas;
     this.labelMat.uniforms.uDecode.value = needsDecode(tex);
     this.labelMat.uniforms.uFrameOn.value = this.mode === 'shatter' ? 1 : 0;
-    this.step = 0; this.stepT = 0; this.lastT = 0; this.leaving = false;
+    this.step = 0; this.stepT = 0; this.lastT = 0; this.leaving = false; this.hold = -1;
     this.disc.visible = false; this.labels.visible = true; this.strings.visible = true;
     this.angle = 0; this.omega = 0;
     this.sfx.open(0.15);
@@ -473,10 +496,15 @@ export default class Roleplay extends Section {
 
   setStep(i, instant = false) {
     if (this.isShot() && i === this.shotStep()) instant = false;
-    if (i > 0) this.labelMat.uniforms.uFrameOn.value = 0;
+    const prevStep = this.step, prevT = this.time - this.stepT;
     this.step = i;
     this.stepT = instant ? this.time - 1000 : this.time;
     this.lastT = instant ? 1000 : 0;
+    // clicked before the step has finished? let it finish first, then start the next one
+    this.hold = -1;
+    if (!instant && !this.isShot() && i === prevStep + 1 && prevT >= 0 && prevT < this.settle(prevStep)) {
+      this.stepT = this.time + (this.settle(prevStep) - prevT); this.hold = prevStep; this.lastT = prevT;
+    }
   }
 
   async leave() {
@@ -498,7 +526,7 @@ export default class Roleplay extends Section {
 
   isShot() { return import.meta.env.DEV && /[?&]shot\b/.test(location.search); }
   shotStep() { return +(new URLSearchParams(location.search).get('step') || 0); }
-  cue(T, at, fn) { if (this.lastT < at && T >= at && T - at < 0.25) fn(); }
+  hit(T, at) { return this.lastT < at && T >= at && T - at < 0.25; }
 
   /** A tungsten lamp striking: two stutters, then on, warming up. */
   lamp(T, at) {
@@ -509,11 +537,18 @@ export default class Roleplay extends Section {
   }
 
   // ------------------------------------------------------------------------------ frame
+  /** Seconds step i needs to come to rest. */
+  settle(i) { return i === 0 ? 3.3 : i === 1 ? 3.5 : 4; }
+
   update(t, dt) {
-    const s = this.step, T = t - this.stepT;
+    let s = this.step, T = t - this.stepT;
+    if (this.hold >= 0) {
+      if (T < 0) { s = this.hold; T += this.settle(s); } else { this.hold = -1; this.lastT = -1; }
+    }
     const U = this.labelMat.uniforms;
     const L = this.leaving ? t - this.leaveT0 : -1;
     U.uT.value = s === 0 ? T : 100;
+    U.uFrameOn.value = s === 0 && this.mode === 'shatter' && L < 0 ? 1 : 0;
     this.dustMat.uniforms.uTime.value = t;
 
     // defaults are the settled states of earlier steps
@@ -525,18 +560,18 @@ export default class Roleplay extends Section {
     if (s === 0) {
       vig = 0.32 * seg(T, 0.3, 2.4); bloom = 0.5 * seg(T, 0.2, 1.6);
       drift = seg(T, 1.4, 3.4);
-      this.cue(T, 0.06, () => { this.sfx.crack(0, 0.22); this.sfx.crack(0.18, 0.14); });
-      this.cue(T, 0.45, () => { for (let i = 0; i < 12; i++) this.sfx.paper(i * 0.07, 0.05, 0.16); this.sfx.whoosh(0, 1.3, 0.06); });
-      this.cue(T, 2.1, () => { for (let i = 0; i < 6; i++) this.sfx.pluck(i * 0.09, 520 + i * 70, 0.035); });
+      if (this.hit(T, 0.06)) { this.sfx.crack(0, 0.22); this.sfx.crack(0.18, 0.14); }
+      if (this.hit(T, 0.45)) { for (let i = 0; i < 12; i++) this.sfx.paper(i * 0.07, 0.05, 0.16); this.sfx.whoosh(0, 1.3, 0.06); }
+      if (this.hit(T, 2.1)) { for (let i = 0; i < 6; i++) this.sfx.pluck(i * 0.09, 520 + i * 70, 0.035); }
     } else if (s === 1) {
       lamp = this.lamp(T, 0.95);
       kick = seg(T, 1.5, 2.4); tag = seg(T, 2.5, 3.4);
       const e = ease.glide(seg(T, 0, 4));
       cam.set(0, lerp(0, 0.55, e), lerp(DZ, 8.9, e)); look.set(0, lerp(0, -0.25, e), lerp(0, STAGE_Z, e));
       light = lerp(1, 0.78, e);
-      this.cue(T, 0.1, () => this.sfx.whoosh(0, 1.6, 0.07));
-      this.cue(T, 0.95, () => { this.sfx.hum(0, 2.5, 0.045); this.sfx.thump(0, 0.25); });
-      this.cue(T, 1.5, () => this.sfx.swell(0, 0.06, 5, 196));
+      if (this.hit(T, 0.1)) { this.sfx.whoosh(0, 1.6, 0.07); }
+      if (this.hit(T, 0.95)) { this.sfx.hum(0, 2.5, 0.045); this.sfx.thump(0, 0.25); }
+      if (this.hit(T, 1.5)) { this.sfx.swell(0, 0.06, 5, 196); }
     } else {
       const e = ease.glide(seg(T, 0, 3.5));
       cam.set(0, lerp(0.55, 0.9, e), lerp(8.9, 9.3, e)); look.set(0, -0.25, STAGE_Z);
@@ -544,9 +579,9 @@ export default class Roleplay extends Section {
       lamp = lerp(1, 0.75, seg(T, 0.5, 3));
       for (let c = 0; c < COLS; c++) {
         const at = 0.2 + SNAP_ORDER.indexOf(c) * 0.32;
-        this.cue(T, at, () => { this.sfx.pluck(0, 640 + c * 55, 0.07); this.sfx.paper(0.35, 0.04, 0.5); });
+        if (this.hit(T, at)) { this.sfx.pluck(0, 640 + c * 55, 0.07); this.sfx.paper(0.35, 0.04, 0.5); }
       }
-      this.cue(T, 2.0, () => this.sfx.thump(0, 0.12));
+      if (this.hit(T, 2.0)) { this.sfx.thump(0, 0.12); }
     }
 
     // ---- leaving: everything fades but the labels, which spiral into the record
@@ -573,13 +608,12 @@ export default class Roleplay extends Section {
     this.floorMat.uniforms.uI.value = lamp * vis; this.floorMat.uniforms.uLight.value = vis;
     this.coneMat.uniforms.uI.value = lamp * vis; this.dustMat.uniforms.uI.value = lamp * vis;
     this.backMat.uniforms.uGlow.value = lamp * vis;
-    const set = (mesh, v, lit, wipe) => { const u = mesh.material.uniforms; u.uVis.value = v * vis; u.uLit.value = lit; u.uWipe.value = wipe; };
-    set(this.tMain, main, lamp, 1);
-    set(this.tKick, kick, Math.max(lamp, 0.6), kick);
-    set(this.tTag, tag, lamp, tag);
-    set(this.tSub, sub, Math.max(lamp, 0.8), sub);
+    this.setText(this.tMain, vis, main, lamp, 1);
+    this.setText(this.tKick, vis, kick, Math.max(lamp, 0.6), kick);
+    this.setText(this.tTag, vis, tag, lamp, tag);
+    this.setText(this.tSub, vis, sub, Math.max(lamp, 0.8), sub);
     this.titleG.position.y = lerp(0.45, 1.75, titleLift);
-    this.titleG.scale.setScalar(lerp(1, 0.74, titleLift));
+    this.titleG.scale.setScalar(lerp(1, 0.74, titleLift) * this.titleFit);
 
     // ---- the record
     this.disc.visible = discOp > 0.001;
@@ -594,6 +628,8 @@ export default class Roleplay extends Section {
     U.uCam.value.copy(cam); this.floorMat.uniforms.uCam.value.copy(cam); this.coneMat.uniforms.uCam.value.copy(cam);
     this.lastT = T;
   }
+
+  setText(mesh, vis, v, lit, wipe) { const u = mesh.material.uniforms; u.uVis.value = v * vis; u.uLit.value = lit; u.uWipe.value = wipe; }
 
   updateLabels(s, T, t, L) {
     const m = this._m, qa = this._qa, qb = this._qb, sc = this._s;

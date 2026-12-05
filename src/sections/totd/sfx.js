@@ -34,7 +34,7 @@ export class Sfx {
     if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + a + d);
     const g = this.ac.createGain(); this.env(g, t, a, d, gain);
     src.connect(fl).connect(g).connect(this.out);
-    src.start(t, Math.random() * 1.5); src.stop(t + a + d + 0.05);
+    src.loop = true; src.start(t, Math.random() * 1.5); src.stop(t + a + d + 0.05);
   }
 
   /** A pitched tone with an optional glide. */

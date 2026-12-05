@@ -76,7 +76,7 @@ uniform float uBarX, uBarI;
 uniform vec3 uFog, uCam; uniform float uFogD;
 varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vGen, vSeed, vLit;
 ${NOISE}
-float soak(float r, float core, float n){ float v = 0.55*core + 0.45*n; return smoothstep(1.0 - r - 0.06, 1.0 - r + 0.02, v); }
+float soak(float r, float core, float n){ float v = 0.55*core + 0.45*n; return smoothstep(1.0 - r - 0.06, 1.0 - r + 0.02, v)*step(0.001, r); }
 float written(float r, float x, float n){ float e = r*1.14 - 0.07; return 1.0 - smoothstep(e - 0.03, e, x + (n - 0.5)*0.035); }
 void main(){
   vec2 uv = vUv;
@@ -99,7 +99,7 @@ void main(){
     float speck = step(0.992 - 0.02*g, hash1(floor(uv*vec2(520.0, 368.0)) + vSeed*31.0));
     col = mix(col, vec3(0.05), speck*0.7*g);
     float sx = hash1(vec2(vSeed, 8.3));
-    col *= 1.0 - 0.3*g*exp(-pow((uv.x - sx)*120.0, 2.0));
+    float dx = (uv.x - sx)*120.0; col *= 1.0 - 0.3*g*exp(-dx*dx);
     float edge = min(min(uv.x, 1.0 - uv.x)*1.414, min(uv.y, 1.0 - uv.y));
     col *= mix(1.0, 0.72, g*(1.0 - smoothstep(0.0, 0.035, edge)));
     col = vec3(dot(col, vec3(0.2126, 0.7152, 0.0722)));
@@ -131,7 +131,7 @@ void main(){
   vec3 light = uAmb + uKeyCol*dif;
   vec3 L = uSpotPos - vW; float d = length(L);
   light += uSpotCol*uSpotI*max(dot(N, L/d), 0.0)/(1.0 + 0.04*d*d);
-  light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-pow((uv.x - uBarX)*7.0, 2.0));
+  float bx = (uv.x - uBarX)*7.0; light += vec3(1.0, 0.94, 0.82)*uBarI*exp(-bx*bx);
   col *= light*uLight*vLit;
   col = mix(col, vec3(1.0, 0.95, 0.86)*1.6, uFlare);
   float fd = length(vW - uCam);
@@ -202,12 +202,12 @@ function buildInk(content) {
   const [line1, line2] = splitQuote(content.thought.quote);
 
   T.g.letterSpacing = '18px';
-  T.g.font = '700 44px "Space Mono"'; T.g.fillText('CLASS 8I ASSEMBLY', CW / 2, 360);
+  T.g.font = '700 64px "Space Mono"'; T.g.fillText('CLASS 8I ASSEMBLY', CW / 2, 352);
   T.g.letterSpacing = '0px';
   fitFont(T.g, 'Thought', '900 #px "Playfair Display"', 1560, 330); T.g.fillText('Thought', CW / 2, 640);
   fitFont(T.g, 'of the Day', 'italic 400 #px "Playfair Display"', 1300, 210); T.g.fillText('of the Day', CW / 2, 890);
   T.g.letterSpacing = '14px';
-  T.g.font = '400 38px "Space Mono"'; T.g.fillText('11 · 12 · 2026', CW / 2, 1150);
+  T.g.font = '400 60px "Space Mono"'; T.g.fillText('11 · 12 · 2026', CW / 2, 1160);
   T.g.fillRect(CW / 2 - 60, 1068, 120, 3);
 
   fitFont(L.g, line1, 'italic 400 #px "Playfair Display"', 1720, 168);
@@ -241,7 +241,7 @@ function buildInk(content) {
 function creditTexture(author) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.letterSpacing = '14px'; g.font = '400 46px "Space Mono"';
+  g.letterSpacing = '14px'; g.font = '400 62px "Space Mono"';
   g.fillText('— ' + author.toUpperCase(), 512, 66);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
   return t;
@@ -250,7 +250,7 @@ function creditTexture(author) {
 const ONE = new THREE.Vector3(1, 1, 1);
 const ZERO = new THREE.Vector3(0, 0, 0);
 const IDENT = new THREE.Quaternion();
-const ORIGIN_BEHIND = new THREE.Vector3(0, 0, -0.04);
+const ORIGIN_BEHIND = new THREE.Vector3(0, 0, -0.25);
 const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_Z = new THREE.Vector3(0, 0, 1);
 function hashf(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); }
 
@@ -264,7 +264,7 @@ export default class Thought extends Section {
     this.steps = 4;
     this.post = { toneMap: 0, bloom: 0, bloomThreshold: 0.85, bloomRadius: 0.6, vignette: 0, grain: 0.03 };
     this.camera.fov = FOV; this.camera.near = 0.1; this.camera.far = 400; this.camera.updateProjectionMatrix();
-    this.stepT = 0; this.lastT = 0; this.entryTex = false; this.D0 = 6; this.shake = 0;
+    this.stepT = 0; this.lastT = 0; this.hold = -1; this.entryTex = false; this.D0 = 6; this.shake = 0;
     this.sfx = new Sfx(ctx.audio, 'totd', 0.6);
     // scratch objects, so a frame allocates nothing
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._q3 = new THREE.Quaternion();
@@ -387,7 +387,7 @@ export default class Thought extends Section {
     this.frameMat.uniforms.tPrev.value = tex || null;
     this.frameMat.uniforms.uDecode.value = needsDecode(tex);
     this.entryTex = !!tex;
-    this.stepT = 0; this.lastT = 0; this.step = 0;
+    this.stepT = 0; this.lastT = 0; this.step = 0; this.hold = -1;
     this.cap.classList.remove('on');
     this.sfx.open(0.2);
     if (this.isShot() && this.shotStep() > 0) this.stepT = -1000; // shots of later steps start settled
@@ -396,10 +396,16 @@ export default class Thought extends Section {
 
   setStep(i, instant = false) {
     if (this.isShot() && i === this.shotStep()) instant = false;   // so ?t= samples the animation
+    const prevStep = this.step, prevT = this.time - this.stepT;
     this.step = i;
     this.stepT = instant ? this.time - 1000 : this.time;
     this.lastT = instant ? 1000 : 0;
     this.cap.classList.toggle('on', i === 2 && instant);
+    // clicked before the step has finished? let it finish first, then start the next one
+    this.hold = -1;
+    if (!instant && !this.isShot() && i === prevStep + 1 && prevT >= 0 && prevT < this.settle(prevStep)) {
+      this.stepT = this.time + (this.settle(prevStep) - prevT); this.hold = prevStep; this.lastT = prevT;
+    }
   }
 
   async leave() {
@@ -421,11 +427,26 @@ export default class Thought extends Section {
   shotStep() { return +(new URLSearchParams(location.search).get('step') || 0); }
 
   /** Play a sound once when the step's clock crosses `at` (never when jumping straight to a step). */
-  cue(T, at, fn) { if (this.lastT < at && T >= at && T - at < 0.25) fn(); }
+  hit(T, at) { return this.lastT < at && T >= at && T - at < 0.25; }
 
   // ------------------------------------------------------------------------------ frame
+  /** Seconds step i needs to come to rest. */
+  settle(i) {
+    if (i === 0) return 3.4;
+    if (i === 1) return 3.6;
+    if (i === 2) {
+      let e = Math.max(this.origLaunch + this.origDur + 0.6, 4.8);
+      for (const sl of this.slots) e = Math.max(e, sl.launch + sl.dur);
+      return e + 0.1;
+    }
+    return 7;
+  }
+
   update(t) {
-    const T = t - this.stepT, s = this.step;
+    let T = t - this.stepT, s = this.step;
+    if (this.hold >= 0) {
+      if (T < 0) { s = this.hold; T += this.settle(s); } else { this.hold = -1; this.lastT = -1; }
+    }
     const P = this.paperMat.uniforms, C = this.copyMat.uniforms;
     P.uTime.value = t; C.uTime.value = t;
 
@@ -448,25 +469,25 @@ export default class Thought extends Section {
       titleR = 1.2 * ease.silk(seg(T, 1.5, 3.4));
       glow = seg(T, 0.6, 2.6);
       vig = 0.3 * seg(T, 0.4, 2.2); bloom = 0.45 * seg(T, 0.6, 2.2);
-      this.cue(T, 0.2, () => this.sfx.swell(0, 0.05, 4.5, 196));
-      this.cue(T, 1.7, () => this.sfx.bell(0, 587, 0.045));
+      if (this.hit(T, 0.2)) { this.sfx.swell(0, 0.05, 4.5, 196); }
+      if (this.hit(T, 1.7)) { this.sfx.bell(0, 587, 0.045); }
     } else if (s === 1) {
       titleGone = ease.silk(seg(T, 0, 1.0));
       lineR = 1.2 * smooth(seg(T, 0.8, 2.8));
       stampR = 1.3 * seg(T, 3.25, 3.4);
       jolt = T > 3.25 ? Math.exp(-(T - 3.25) * 9) : 0;
       cam.z = lerp(this.D0, this.D0 * 0.95, ease.glide(seg(T, 0, 4)));
-      this.cue(T, 0.85, () => this.sfx.paper(0, 0.07, 1.8));
-      this.cue(T, 3.25, () => this.sfx.thump(0, 0.45));
+      if (this.hit(T, 0.85)) { this.sfx.paper(0, 0.07, 1.8); }
+      if (this.hit(T, 3.25)) { this.sfx.thump(0, 0.45); }
     } else if (s === 2) {
       cam.z = this.D0 * 0.95;
       // the copier lamp: solo passes, then a fast strobe while the flood pours out
-      const solo = this.passes.find((p) => T >= p.t && T < p.t + p.dur);
+      let solo = null; for (const p of this.passes) if (T >= p.t && T < p.t + p.dur) solo = p;
       if (solo) { barX = (T - solo.t) / solo.dur; barI = 2.4 * Math.sqrt(Math.sin(Math.PI * barX)); }
       else if (T >= this.floodA && T < this.floodB) { const f = (T - this.floodA) * 5.5; barX = 1 - Math.abs((f % 2) - 1); barI = 2.2 * (1 - seg(T, this.floodB - 0.3, this.floodB)); }
       barX = barX * 1.1 - 0.05;
-      for (const p of this.passes) this.cue(T, p.t, () => this.sfx.copierPass(0, p.dur, 0.13));
-      this.cue(T, this.floodA, () => { this.sfx.copierPass(0, this.floodB - this.floodA, 0.12); for (let i = 0; i < 14; i++) this.sfx.paper(i * 0.18, 0.05, 0.3); });
+      for (const p of this.passes) if (this.hit(T, p.t)) this.sfx.copierPass(0, p.dur, 0.13);
+      if (this.hit(T, this.floodA)) { this.sfx.copierPass(0, this.floodB - this.floodA, 0.12); for (let i = 0; i < 14; i++) this.sfx.paper(i * 0.18, 0.05, 0.3); }
       // the camera eases back, then rises to look over the whole field
       const pull = ease.glide(seg(T, 0, 3.0)), rise = ease.glide(seg(T, this.floodA - 0.6, this.origLaunch + this.origDur + 0.4));
       cam.set(lerp(0, 0.8, pull), lerp(0, 0.6, pull), lerp(this.D0 * 0.95, this.D0 * 1.45, pull)).lerp(OVER_POS, rise);
@@ -481,7 +502,7 @@ export default class Thought extends Section {
     } else {
       drifting = false;
       if (this.cap.classList.contains('on')) this.cap.classList.remove('on');
-      this.cue(T, 0.1, () => { for (let i = 0; i < 7; i++) this.sfx.relay(0.08 + i * 0.16, 0.09); });
+      if (this.hit(T, 0.1)) { for (let i = 0; i < 7; i++) this.sfx.relay(0.08 + i * 0.16, 0.09); }
       // a warm spot finds the original; it warms back up, rises out of the field and turns to us
       spotI = 6 * smooth(seg(T, 1.9, 2.3)) * (T > 1.9 && T < 2.2 ? 0.6 + 0.4 * Math.sin(T * 90) : 1);
       warm = lerp(0.15, 1, smooth(seg(T, 2.0, 2.8)));
@@ -503,10 +524,10 @@ export default class Thought extends Section {
       creditR = smooth(seg(T, 5.5, 6.6));
       glow = 0.6 * smooth(seg(T, 3, 5));
       if (op >= 1) drifting = true;
-      this.cue(T, 1.95, () => { this.sfx.hum(0, 1.4, 0.04); this.sfx.bell(0.1, 440, 0.05); });
-      this.cue(T, 2.4, () => this.sfx.whoosh(0, 1.5, 0.07));
-      this.cue(T, 4.85, () => { this.sfx.thump(0, 0.6); this.sfx.swell(0.05, 0.075, 5, 220); });
-      this.cue(T, 5.5, () => this.sfx.paper(0, 0.04, 0.9));
+      if (this.hit(T, 1.95)) { this.sfx.hum(0, 1.4, 0.04); this.sfx.bell(0.1, 440, 0.05); }
+      if (this.hit(T, 2.4)) { this.sfx.whoosh(0, 1.5, 0.07); }
+      if (this.hit(T, 4.85)) { this.sfx.thump(0, 0.6); this.sfx.swell(0.05, 0.075, 5, 220); }
+      if (this.hit(T, 5.5)) { this.sfx.paper(0, 0.04, 0.9); }
     }
 
     // ---- the copies
