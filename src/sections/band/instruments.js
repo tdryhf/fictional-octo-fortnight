@@ -186,15 +186,17 @@ export function buildGuitar() {
   shape.moveTo(0, 0);
   shape.splineThru(pts.slice(1).concat([new THREE.Vector2(0, 0)]));
   const depth = 0.07;
-  const bodyGeo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 5, curveSegments: 80 });
+  const bodyGeo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 3, curveSegments: 22 });
   bodyGeo.translate(0, 0, -depth / 2);
   const W = 0.44, H = 0.48;
   const tex = sunburst(W, H);
   tex.repeat.set(1 / W, 1 / H);
   tex.offset.set(0.5, 0);
-  const bodyMat = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.04 });
+  // Standard + the room reflection instead of a clearcoat layer: on a projector the lacquer reads the same
+  // and the body is the biggest thing on screen at its station, so the second lighting lobe cost real time.
+  const bodyMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.2, userData: { env: true } });
   // caps get the sunburst; the sides (whose extrude UVs are meaningless) get the dark burst edge
-  const sideMat = new THREE.MeshPhysicalMaterial({ color: '#160805', roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: '#160805', roughness: 0.22, userData: { env: true } });
   guitar.add(new THREE.Mesh(bodyGeo, [bodyMat, sideMat]));
   // cream binding: a thin ring around the edge of each face
   const outline = shape.getSpacedPoints(400);
@@ -438,7 +440,7 @@ function cymbal(r) {
   const bump = canvasTex(8, 512, (g, W, H) => {
     for (let y = 0; y < H; y++) { const v = 128 + 60 * Math.sin(y * 1.9) + 30 * Math.sin(y * 0.37); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y, W, 1); }
   }, { srgb: false });
-  const mat = new THREE.MeshPhysicalMaterial({ color: '#c49a4c', metalness: 1, roughness: 0.3, bumpMap: bump, bumpScale: 0.6, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ color: '#c49a4c', metalness: 1, roughness: 0.3, bumpMap: bump, bumpScale: 0.6, side: THREE.DoubleSide });
   return new THREE.Mesh(geo, mat);
 }
 
@@ -457,7 +459,7 @@ function drum(r, h, opts = {}) {
     const base = s === 1 && opts.logoTop ? new THREE.MeshStandardMaterial({ map: logoTexture(), roughness: 0.75 }) : M.head();
     const mat = headMaterial(base);
     mat.userData.u.uR.value = r;
-    const headMesh = new THREE.Mesh(new THREE.RingGeometry(0.0005, r, 72, 14), mat);
+    const headMesh = new THREE.Mesh(new THREE.RingGeometry(0.0005, r, 64, 8), mat);
     if (s === 1 && opts.logoTop) {
       // RingGeometry uvs map 0..1 across the disc already
     }
