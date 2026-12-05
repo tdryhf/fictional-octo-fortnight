@@ -43,9 +43,20 @@ class Show {
     const prog = document.getElementById('progress');
     let done = 0;
     await Promise.all(this.sections.map(async (s) => {
-      try { await s.load(); } catch (e) { console.error('load failed', s.constructor.id, e); }
-      done++; if (prog) prog.style.width = (100 * done / this.sections.length) + '%';
+      try { await s.load(); } catch (e) { s.failed = true; console.error('load failed', s.constructor.id, e); }
+      done++; if (prog) prog.style.width = (80 * done / this.sections.length) + '%';
     }));
+    // Compile every section's shaders now, behind the loading bar. Without this the first frame of a
+    // heavy section (the band) compiles dozens of programs at once; on Windows (ANGLE/D3D) that can
+    // freeze the screen for many seconds on the previous section's last frame.
+    if (!DEV.shot) {
+      let w = 0;
+      for (const s of this.sections) {
+        await this.warm(s);
+        w++; if (prog) prog.style.width = (80 + 20 * w / this.sections.length) + '%';
+      }
+      this.warmRT?.dispose(); this.warmRT = null;
+    }
     this.bindInput();
     addEventListener('resize', () => this.resize());
     if (DEV.section) {
@@ -57,11 +68,39 @@ class Show {
     let last = performance.now();
     const loop = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      this.frame(dt);
-      requestAnimationFrame(loop);
+      requestAnimationFrame(loop);                   // schedule first: one bad frame must never freeze the show
+      try { this.frame(dt); } catch (e) { if (!this._errOnce) { this._errOnce = true; console.error(e); } }
     };
     requestAnimationFrame(loop);
     window.READY = true;
+  }
+
+  /** Compile a section's programs, hidden objects included (compile() skips invisible ones). */
+  async warm(s) {
+    const hidden = [];
+    s.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    const r = this.renderer;
+    try {
+      // the scene is drawn into the composer's linear HDR target, so compile against that target:
+      // programs are keyed by tone mapping and colour space, and the screen's would be the wrong ones
+      r.setRenderTarget(this.post.composer.readBuffer);
+      if (r.compileAsync) await r.compileAsync(s.scene, s.camera); else r.compile(s.scene, s.camera);
+      r.setRenderTarget(this.post.composer.readBuffer);   // compileAsync may have yielded
+      // upload every texture now too, so the first frame doesn't stall on them
+      const seen = new Set();
+      s.scene.traverse((o) => {
+        for (const m of [].concat(o.material || [])) {
+          for (const v of Object.values(m)) if (v && v.isTexture && !v.isRenderTargetTexture && !seen.has(v)) { seen.add(v); r.initTexture(v); }
+          if (m.uniforms) for (const u of Object.values(m.uniforms)) { const v = u && u.value; if (v && v.isTexture && !v.isRenderTargetTexture && !seen.has(v)) { seen.add(v); r.initTexture(v); } }
+        }
+      });
+      // and draw it once off screen: some drivers only finish building a shader on its first real draw
+      if (!this.warmRT) this.warmRT = new THREE.WebGLRenderTarget(256, 144, { type: THREE.HalfFloatType, samples: 4 });
+      r.setRenderTarget(this.warmRT); r.render(s.scene, s.camera);
+      await new Promise((res) => requestAnimationFrame(res));
+    } catch (e) { console.warn('warm-up failed', s.constructor.id, e); }
+    r.setRenderTarget(null);
+    for (const o of hidden) o.visible = false;
   }
 
   async start(i, step = 0) {
@@ -75,7 +114,7 @@ class Show {
 
   enter(i, from) {
     this.idx = i; this.cur = this.sections[i];
-    this.cur.time = 0; this.cur.step = 0;
+    this.cur.time = 0; this.cur.step = 0; this.cur.broken = false;
     this.cur.el.style.display = '';
     this.cur.resize(this.size.w, this.size.h);
     this.cur.enter(from);
@@ -87,10 +126,19 @@ class Show {
     tick(dt);
     if (this.cur) {
       this.cur.time += dt;
-      this.cur.update(this.cur.time, dt);
-      this.post.render(this.cur, this.time);
+      if (DEV.shot) { this.cur.update(this.cur.time, dt); this.post.render(this.cur, this.time); return; }
+      // A part that throws on this device must not freeze the hall on its last frame: note it, keep
+      // drawing, and let the next click move past it.
+      try { this.cur.update(this.cur.time, dt); } catch (e) { this.fault(e); }
+      try { this.post.render(this.cur, this.time); } catch (e) { this.fault(e); }
     }
   }
+  fault(e) {
+    if (!this.cur.broken) console.error('section failed', this.cur.constructor.id, e);
+    this.cur.broken = true;
+  }
+  /** Next section index that loaded, from i on. */
+  usable(i) { while (i < this.sections.length - 1 && this.sections[i].failed) i++; return i; }
 
   /** Fixed-step simulation (for screenshots and ?t=). */
   advance(seconds, fps = 30) {
@@ -131,9 +179,12 @@ class Show {
 
   async next() {
     if (this.busy || !this.cur) return;
-    if (this.cur.hurry()) return;                    // an impatient click finishes the reveal first
-    if (this.cur.step < this.cur.steps - 1) { this.cur.setStep(this.cur.step + 1); this.hud(); return; }
-    if (this.idx < this.sections.length - 1) await this.go(this.idx + 1);
+    if (this.cur.broken) { if (this.idx < this.sections.length - 1) this.jump(this.usable(this.idx + 1)); return; }
+    try {
+      if (this.cur.hurry()) return;                  // an impatient click finishes the reveal first
+      if (this.cur.step < this.cur.steps - 1) { this.cur.setStep(this.cur.step + 1); this.hud(); return; }
+    } catch (e) { this.fault(e); return; }
+    if (this.idx < this.sections.length - 1) await this.go(this.usable(this.idx + 1));
   }
   prev() {
     if (this.busy || !this.cur) return;
@@ -149,16 +200,22 @@ class Show {
       const prevId = this.cur.constructor.id;
       this.cur.exit(); this.cur.el.style.display = 'none';
       this.enter(i, { id: prevId, tex, raw, state });
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+      if (this.idx !== i) { this.busy = false; cancelAll(); this.jump(i); return; }   // leave failed: go straight there
+      this.fault(e);
+    }
     this.busy = false;
   }
   /** Instant jump (back, number keys): no hand-off animation. */
   jump(i, atEnd = false) {
     if (this.busy) return;
     cancelAll();
-    if (this.cur) { this.cur.exit(); this.cur.el.style.display = 'none'; }
-    this.enter(i, { id: null, tex: null, state: null });
-    if (atEnd) for (let k = 1; k < this.cur.steps; k++) this.cur.setStep(k, true);
+    if (this.cur) { try { this.cur.exit(); } catch (e) { console.error(e); } this.cur.el.style.display = 'none'; }
+    try {
+      this.enter(i, { id: null, tex: null, state: null });
+      if (atEnd) for (let k = 1; k < this.cur.steps; k++) this.cur.setStep(k, true);
+    } catch (e) { this.fault(e); }
     this.hud();
   }
 
