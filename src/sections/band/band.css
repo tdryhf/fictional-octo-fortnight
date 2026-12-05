@@ -6,12 +6,6 @@
   transition: opacity .9s var(--silk), transform 1.4s var(--silk), filter 1s var(--silk);
 }
 .band-card.on { opacity: 1; transform: none; filter: none; }
-.band-card .kick {
-  font: 400 1.75vh/1 var(--mono); letter-spacing: .42em; color: var(--mute); text-transform: uppercase;
-  display: flex; gap: 1.2em; align-items: center;
-}
-.band-card .kick b { color: var(--bronze); font-weight: 700; }
-.band-card .kick i { display: inline-block; width: 5vw; height: 1px; background: currentColor; opacity: .6; }
 .band-card .myth { font: 600 4.6vh/1.1 var(--sans); color: #efe4cf; letter-spacing: .005em; text-shadow: 0 0.4vh 3vh rgba(0,0,0,.7); }
 .band-card .myth span { position: relative; display: inline-block; }
 .band-card .myth span::after {
@@ -38,7 +32,6 @@
 .band-title .kick { font: 700 3.2vh/1 var(--mono); letter-spacing: .34em; color: #6b4a22; text-transform: uppercase; }
 .band-title .song { margin-top: 1.6vh; font: italic 900 15vh/0.9 var(--serif); letter-spacing: -0.02em; }
 .band-title .song em { font-style: normal; font-weight: 400; }
-.band-title .by { margin-top: 2.2vh; font: 500 2.4vh/1 var(--sans); letter-spacing: .32em; text-transform: uppercase; color: #3a2a1c; }
 
 .band-tag {
   position: absolute; left: 0; right: 0; top: 34vh; text-align: center;
