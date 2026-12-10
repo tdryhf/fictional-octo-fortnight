@@ -1,20 +1,5 @@
-/* Dance: Then & Now (task 4). Words sit on the left third; the dancer of silk turns on the right. */
-.dn { position: absolute; inset: 0; pointer-events: none; }
-.dn-title, .dn-era { position: absolute; left: 8vw; will-change: transform, opacity, filter; opacity: 0; visibility: hidden; }
-
-.dn-title { top: 50%; margin-top: -14vh; }
-.dn-t1 { font: 900 15vh/0.9 var(--serif); color: #fff3dc; letter-spacing: -0.01em;
-  text-shadow: 0 0.6vh 4vh rgba(0, 0, 0, 0.55); }
-.dn-t2 { font: italic 400 6.4vh/1.1 var(--serif-2); color: var(--bronze-hi); margin-top: 1.2vh; letter-spacing: 0.01em; }
-
-.dn-era { bottom: 17vh; max-width: 46vw; }
-.dn-style { font: 900 8.2vh/0.98 var(--serif); color: #fff3dc; letter-spacing: -0.012em;
-  text-shadow: 0 0.6vh 4vh rgba(0, 0, 0, 0.6); }
-/* the subtitle reads from the back of the hall: capitals about 3.3vh tall */
-.dn-line { font: italic 500 5.2vh/1.15 var(--serif-2); color: var(--paper); opacity: 0.92; margin-top: 1.4vh; }
-
-/* BRIDGE: rose-gold */
-.dn-e1 .dn-style { color: #ffe9d6; }
-/* NOW: the one place the show uses its poster face; glass-blue accent */
-.dn-e2 .dn-style { white-space: nowrap; font: 400 10vh/0.95 var(--display); text-transform: uppercase; letter-spacing: 0.01em; color: #f4f8fb; }
-.dn-e2 .dn-line { max-width: 30vw; font: 500 4.4vh/1.25 var(--sans); font-style: normal; letter-spacing: 0.01em; color: #dfe9f1; }
+/* Dance: the word and the dancers are WebGL; the only DOM is the track deck, parked bottom-right
+   so the centre dancer's feet stay clear. */
+[data-section="dance"] .trk { left: auto; right: 2.5vw; bottom: 3vh; transform: translate(0, 4vh) scale(.82); }
+[data-section="dance"] .trk.trk-in { transform: translate(0, 0) scale(.86); transform-origin: 100% 100%; }
+[data-section="dance"].dn-out .trk { opacity: 0; }

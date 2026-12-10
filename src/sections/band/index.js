@@ -1,60 +1,38 @@
-// The Band: "Break the Mould". A walk down a dark corridor where each instrument sits sealed in
-// a plaster mould stamped with a music stereotype. As you reach it the mould bursts, the
-// instrument starts playing its part of the song, and its sound becomes a thread of light that
-// leads you on. At the end every instrument floats onto the stage, the threads braid into a halo
-// and the wall ("STAY IN YOUR LANE") breaks open to daylight.
-// Entry: plucks roleplay's last frame (one warm-gold string) and pulls back from it.
-// Exit: dives into the kick drum until its plain cream head fills the screen (dance takes it).
+// THE BAND: SUPERNOVA STAGE (rebuilt from scratch, Dec 2026)
+//
+// No names, no instrument list, no intro card: the slide is pure spectacle plus one control,
+// the play button for the band's backing track.
+//
+// Entry (seam in, works from ANY previous section):
+//   0.0 s  the previous slide's last frame shatters into ~1000 glass shards that swirl into the
+//          centre and crush down to a single white-hot point (a riser builds under it)
+//   1.5 s  the singularity breathes
+//   2.0 s  IGNITION: the star goes supernova. Shock rings (chromatic), a corona of flame, god rays,
+//          an accretion disk of 48 000 particles blown outward, a full-sky nebula fading up,
+//          neon ribbons flowing down a tunnel and rings flying past the camera.
+//   2.3 s  CLASS 8I / LIVE slams in: gradient outline first, then the fill floods out from the core
+//   3.0 s  the play deck rises (button + elapsed time + timeline)
+// Step 1, THE DROP: the track starts (if the file exists), a second, bigger detonation, lasers and
+//   concert beams switch on, and from here every kick drum in the music fires a shock ring, kicks
+//   the particles, flashes the lettering and shakes the camera. With no file the visuals run on a
+//   simulated groove, so rehearsals still look right.
+// Leave: everything collapses back into the core, ending on one bright point on black.
+//
+// Song file: see src/sections/_shared/track.js (public/media/band/track.mp3). P = play/pause.
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Section } from '../../core/section.js';
-import { clamp, lerp, invLerp, smooth, smoother, ease, screenQuad } from '../../core/util.js';
-import { buildGuitar, buildKeyboard, buildMic, buildDrums } from './instruments.js';
-import { buildMould } from './mould.js';
-import { buildThread } from './threads.js';
-import { Music, BEAT, BAR } from './music.js';
-import { canvasTex } from './materials.js';
+import { clamp, lerp, smooth, smoother, ease, invLerp } from '../../core/util.js';
+import { Shatter } from '../_shared/shatter.js';
+import { TrackDeck } from '../_shared/track.js';
+import { Cine } from '../_shared/cine.js';
+import { NEBULA_FS, CORE_FS, TYPE_FS, QUAD_VS, SKY_VS, DUST_VS, DUST_FS, RIBBON_VS, RIBBON_FS, BEAM_VS, BEAM_FS } from './glsl.js';
 import './band.css';
 
-// The myths and the wall stamp live in content.band (myths, stamp); these are only fallbacks.
-const MYTHS = { guitar: 'Rock is for boys', keys: 'Music is just a hobby', mic: "Boys don't sing", drums: "Girls don't drum" };
-const WALL_STAMP = 'Stay in your lane';
-/** Split a phrase into the two stamped lines that balance best: "Music is just a hobby" -> MUSIC IS / JUST A HOBBY */
-function stampLines(text) {
-  const w = String(text).toUpperCase().trim().split(/\s+/);
-  if (w.length < 2) return [w.join(' ')];
-  let best = null;
-  for (let i = 1; i < w.length; i++) {
-    const a = w.slice(0, i).join(' '), b = w.slice(i).join(' ');
-    const score = Math.max(a.length, b.length);
-    if (!best || score < best.score) best = { score, lines: [a, b] };
-  }
-  return best.lines;
-}
-
-const STAGE = new THREE.Vector3(0, 0, -40);
-const STAGE_TOP = 0.18;
-const WALL_Z = -45.5;
-const HALO = { c: new THREE.Vector3(0, 3.6, -40), r: 2.7 };
-const DAY = new THREE.Color('#d8c3a2');
-const NIGHT = new THREE.Color('#070504');
-const HEAD_CREAM = '#e9dfc8', HEAD_BRONZE = '#a8773a';
-
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const LINEUP = [
-  { key: 'guitar', build: buildGuitar, layer: 'guitar', pos: V(0, 0, 0), slot: V(2.0, STAGE_TOP, -40.1), slotYaw: -0.42,
-    cam: V(0.36, 0.98, 1.85), look: V(-0.36, 0.62, 0), style: 0, width: 0.016, color: '#f0cf96', lane: [1.7, 0.9] },
-  { key: 'keys', build: buildKeyboard, layer: 'keys', pos: V(-1.2, 0, -9), slot: V(-2.15, STAGE_TOP, -40.5), slotYaw: 0.45,
-    cam: V(0.45, 1.42, 1.6), look: V(-0.4, 0.85, 0), style: 1, width: 0.022, color: '#e9c48a', lane: [-1.9, 2.4] },
-  { key: 'mic', build: buildMic, layer: 'choir', pos: V(1.0, 0, -18), slot: V(-0.95, STAGE_TOP, -38.7), slotYaw: 0.15,
-    cam: V(0.62, 1.46, 1.55), look: V(-0.5, 1.2, 0), style: 2, width: 0.085, color: '#eec98c', lane: [2.3, 2.9] },
-  { key: 'drums', build: buildDrums, layer: 'drums', pos: V(-0.5, 0, -27), slot: V(0.15, STAGE_TOP, -41.3), slotYaw: 0,
-    cam: V(0.45, 1.55, 3.0), look: V(-0.4, 0.72, 0), style: 3, width: 0.045, color: '#e2b878', lane: [-1.4, 0.55] },
-];
 const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
-
-// finale timeline (seconds after the finale starts)
-const F = { crane: 4.0, land: 5.9, crack0: 4.4, crack1: 6.2, burst: 6.3, day0: 6.35, day1: 7.9, title: 7.6, tag: 8.6, fade: 14 };
+const CORE_Z = -40;
+const IGNITE = 2.0;                 // seconds after enter
+const POST = { bloom: 0.8, bloomThreshold: 0.74, bloomRadius: 0.62, saturation: 1.12, vignette: 0.42, grain: 0.03, exposure: 1, toneMap: 1 };
+const N_DUST = 48000, N_RIB = 22, N_RING = 26, N_BEAM = 6, N_LASER = 28;
 
 export default class Band extends Section {
   static id = 'band';
@@ -62,719 +40,308 @@ export default class Band extends Section {
 
   constructor(ctx) {
     super(ctx);
-    this.leaveFade = 1;
-    this.steps = 5;
-    this.post = { bloom: 0.6, bloomThreshold: 0.78, bloomRadius: 0.6, saturation: 0.9, vignette: 0.34, grain: 0.04, exposure: 1, toneMap: 1 };
-    this.camera.near = 0.02; this.camera.far = 140; this.camera.updateProjectionMatrix();
-    this.items = [];
-    this.p = 0; this.pv = 0; this.pTarget = 0; this.peek = 0; this.wheelAcc = 0; this.wheelCool = 0;
-    this.finaleT = Infinity; this.entryT = -100; this.leaving = false;
+    this.steps = 2;
+    this.post = { ...POST };
+    this.camera = new THREE.PerspectiveCamera(45, ctx.size.aspect, 0.05, 400);
+    this.camera.position.set(0, 0, 8);
+    this.scene.add(this.camera);
+    this.scene.background = new THREE.Color(0x000000);
+    this.boomT = new THREE.Vector4(-99, -99, -99, -99); this.boomP = new THREE.Vector4(0, 0, 0, 0); this.boomI = 0;
+    this.lastBoom = -99; this.lastBoomPow = 0; this.flash = 0; this.shake = 0;
+    this.hue = 0; this.dropT = Infinity; this.collapse = 0; this.leaving = false;
+    this._v = new THREE.Vector3(); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._c = new THREE.Color();
   }
 
   /* ------------------------------------------------------------------ build */
   async load() {
-    const { renderer } = this.ctx;
-    const scene = this.scene;
-    scene.background = NIGHT.clone();
-    scene.fog = new THREE.FogExp2(NIGHT.clone(), 0.05);
-    const pm = new THREE.PMREMGenerator(renderer);
-    // reflections only where they read (metal and clear-coat); plaster, wood and heads light from
-    // the hemi and spots, which keeps the expensive environment lookups off most of the screen
-    this.envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    pm.dispose();
+    const S = this.scene;
+    // sky
+    this.skyU = { uT: { value: 0 }, uOn: { value: 0 }, uLevel: { value: 0 }, uHue: { value: 0 }, uCollapse: { value: 0 } };
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 48, 32), new THREE.ShaderMaterial({ uniforms: this.skyU, vertexShader: SKY_VS, fragmentShader: NEBULA_FS, side: THREE.BackSide, depthWrite: false }));
+    sky.renderOrder = -10; S.add(sky);
 
-    this.hemi = new THREE.HemisphereLight('#ffe9c8', '#1a120c', 0.15);
-    scene.add(this.hemi);
+    // the star
+    this.coreU = { uT: { value: 0 }, uIgn: { value: 0 }, uPre: { value: 0 }, uLevel: { value: 0 }, uBeat: { value: 0 }, uCollapse: { value: 0 }, uHue: { value: 0 }, uAspect: { value: 1 },
+      uBoomT: { value: this.boomT }, uBoomP: { value: this.boomP } };
+    this.core = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), new THREE.ShaderMaterial({ uniforms: this.coreU, vertexShader: QUAD_VS, fragmentShader: CORE_FS,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+    this.core.position.set(0, 0, CORE_Z); this.core.renderOrder = -5; S.add(this.core);
 
-    // floor: dark lacquered boards with a little roughness variation so the spots pool softly. Its faint
-    // sheen is a cheap emissive grain rather than a room reflection (the reflection cost a third of the frame)
-    const rough = canvasTex(256, 256, (g, W, H) => {
-      g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, W, H);
-      for (let i = 0; i < 2200; i++) { const v = 110 + Math.random() * 120 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 18, 1 + Math.random() * 2); }
-    }, { srgb: false, repeat: true });
-    rough.repeat.set(10, 24);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 90), (this.floorMat = new THREE.MeshStandardMaterial({ color: '#16110d', roughness: 0.62, roughnessMap: rough, metalness: 0, emissive: '#2c2925', emissiveMap: rough, emissiveIntensity: 0 })));
-    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -22);
-    scene.add(floor);
+    // dust: the accretion disk
+    const dg = new THREE.BufferGeometry();
+    const seeds = new Float32Array(N_DUST * 4); let s = 99; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let i = 0; i < N_DUST * 4; i++) seeds[i] = R();
+    dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N_DUST * 3), 3));
+    dg.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
+    this.dustU = { uT: { value: 0 }, uIgn: { value: -1 }, uBoomAge: { value: 99 }, uBoomPow: { value: 0 }, uCollapse: { value: 0 }, uPx: { value: 1 }, uLevel: { value: 0 }, uHue: { value: 0 } };
+    this.dust = new THREE.Points(dg, new THREE.ShaderMaterial({ uniforms: this.dustU, vertexShader: DUST_VS, fragmentShader: DUST_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.dust.frustumCulled = false; S.add(this.dust);
 
-    const blobTex = canvasTex(128, 128, (g, W) => {
-      const r = g.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2);
-      r.addColorStop(0, 'rgba(0,0,0,0.85)'); r.addColorStop(0.55, 'rgba(0,0,0,0.35)'); r.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = r; g.fillRect(0, 0, W, W);
-    });
-    const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, toneMapped: false });
-
-    // stage
-    const stage = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.5, STAGE_TOP, 96), new THREE.MeshStandardMaterial({ color: '#120d0a', roughness: 0.35, metalness: 0.2 }));
-    disc.position.y = STAGE_TOP / 2;
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(3.42, 0.018, 8, 160), new THREE.MeshStandardMaterial({ color: '#a8773a', roughness: 0.3, metalness: 1, emissive: '#6b4518', emissiveIntensity: 0 }));
-    edge.rotation.x = Math.PI / 2; edge.position.y = STAGE_TOP;
-    stage.add(disc, edge);
-    stage.position.copy(STAGE);
-    this.stageEdge = edge;
-    scene.add(stage);
-
-    // the instruments, each sealed in its mould, each with its own light and thread
-    LINEUP.forEach((d, i) => {
-      const inst = d.build();
-      const holder = new THREE.Group();
-      holder.position.copy(d.pos);
-      const yaw = Math.atan2(d.cam.x, d.cam.z) * 0.6;
-      holder.rotation.y = yaw;
-      const lift = new THREE.Group(); // the floating bob lives here
-      holder.add(lift);
-      lift.add(inst.group);
-      // mould around the instrument bounds
-      const b = inst.bounds.clone();
-      const pad = d.key === 'drums' ? 0.08 : 0.06;
-      const padX = d.key === 'mic' ? 0.16 : pad;
-      const min = b.min.clone().addScalar(-pad); const max = b.max.clone().addScalar(pad);
-      min.x = b.min.x - padX; max.x = b.max.x + padX;
-      min.y = Math.max(0, b.min.y - 0.01);
-      if (d.key === 'guitar') max.z = 0.82;  // deep: the entry camera starts inside it
-      const W = max.x - min.x, H = max.y - min.y;
-      const mould = buildMould({
-        min, max, thick: 0.05, density: d.key === 'drums' ? 22 : 34, seed: 11 + i * 7, stamp: stampLines(this.myth(d.key)),
-        power: d.key === 'drums' ? 1.4 : 1,
-        stampRect: [0, H * 0.12, Math.min(W * 0.92, H * 1.5), Math.min(W * 0.92, H * 1.5) * 0.5],
-      });
-      lift.add(mould.group);
-      mould.set(0, 0);
-      const blob = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.6, (max.z - min.z) * 1.6 + 0.3), blobMat);
-      blob.rotation.x = -Math.PI / 2; blob.position.y = 0.004;
-      holder.add(blob);
-
-      // key light from above-front, plus a faint visible beam. The rig only marks where the light
-      // hangs; two pooled SpotLights are handed to whichever rigs matter this frame (see lights()).
-      const spot = new THREE.Object3D(); spot.target = new THREE.Object3D(); spot.intensity = 0;
-      const focusY = inst.focus.y;
-      spot.position.set(0.6, 4.2, 1.6);
-      spot.target.position.set(0, focusY * 0.6, 0);
-      holder.add(spot, spot.target);
-      const beam = beamCone(spot.position, spot.target.position, 0.36);
-      holder.add(beam.mesh);
-
-      scene.add(holder);
-
-      const member = (this.ctx.content.band?.members || []).find((m) => m.instrument === d.key) || {};
-      this.items.push({
-        d, i, inst, holder, lift, mould, spot, beam, blob, member,
-        baseYaw: yaw, broken: false, armT: -100, breakAt: Infinity, dropped: false, level: 0,
-        light: 0, preview: 0,
-      });
-    });
-
-
-    // threads: each leaves its instrument, runs down its lane and braids into the halo
-    this.items.forEach((it) => {
-      const curve = threadCurve(it, this.items.length);
-      const th = buildThread(curve, { style: it.d.style, width: it.d.width, color: it.d.color });
-      th.mat.uniforms.uFogFar.value = 26;
-      this.scene.add(th.mesh);
-      it.thread = th; it.head = 0;
-    });
-
-
-    // the back wall: one big mould, stamped, that breaks to daylight
-    // two key lights shared by the four rigs (every SpotLight costs every lit pixel, so keep few)
-    this.pool = [0, 1].map(() => {
-      const l = new THREE.SpotLight('#ffd2a0', 0, 9, 0.36, 0.75, 1.6);
-      scene.add(l, l.target); return l;
-    });
-    this.wall = buildMould({
-      min: V(-10, 0, WALL_Z - 0.2), max: V(10, 9, WALL_Z), thick: 0.22, density: 1.6, seed: 91, stamp: stampLines(this.ctx.content.band?.stamp || WALL_STAMP),
-      faces: ['front'], power: 4.5, bigStamp: true, focus: [0, -0.8], stampRect: [0, 0.35, 13, 4.6],
-    });
-    this.wall.uniforms.uGravity.value = 3.2;
-    this.wall.set(0, 0);
-    scene.add(this.wall.group);
-    // the wall's wash light is the second pool light, handed over at the start of the finale
-
-
-    // daylight beyond the wall
-    const skyMat = new THREE.ShaderMaterial({
-      uniforms: { uDay: { value: 0 } }, fog: false, depthWrite: false,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform float uDay; varying vec2 vUv;
-        void main(){ vec3 lo = vec3(1.0,0.84,0.62), hi = vec3(0.55,0.66,0.82);
-          vec3 c = mix(lo, hi, smoothstep(0.25, 0.9, vUv.y));
-          float sun = exp(-pow(length((vUv-vec2(0.5,0.42))*vec2(2.2,1.4))*2.4, 2.0));
-          c += vec3(1.0,0.9,0.72) * sun * 0.55;
-          gl_FragColor = vec4(c * 0.95 * uDay, 1.0); }`,
-    });
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(90, 45), skyMat);
-    sky.position.set(0, 12, WALL_Z - 9);
-    scene.add(sky);
-    this.skyMat = skyMat;
-
-    // shafts of daylight through the breach
-    this.shafts = new THREE.Group();
-    const shaftMat = new THREE.ShaderMaterial({
-      uniforms: { uI: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform float uI; varying vec2 vUv;
-        void main(){ float a = smoothstep(0.0,0.35,vUv.x)*smoothstep(1.0,0.65,vUv.x)*pow(vUv.y,1.4);
-          gl_FragColor = vec4(vec3(1.0,0.9,0.74)*a*uI*0.16, 1.0); }`,
-    });
-    for (let k = 0; k < 5; k++) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4 + k * 0.35, 16), shaftMat);
-      m.position.set(-4 + k * 2.1, 3.2, WALL_Z + 6.5);
-      m.rotation.set(-1.25, 0, (k - 2) * 0.07);
-      this.shafts.add(m);
+    // ribbons spiralling down the tunnel
+    this.ribbons = [];
+    for (let i = 0; i < N_RIB; i++) {
+      const a0 = (i / N_RIB) * Math.PI * 2, rad = 5 + (i % 5) * 2.4 + R() * 2, tw = (R() < 0.5 ? -1 : 1) * (0.025 + R() * 0.03);
+      const pts = [];
+      for (let k = 0; k <= 60; k++) { const z = 12 - k * 2.3; const a = a0 + z * tw; const r = rad + Math.sin(z * 0.11 + i) * 1.6; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r * 0.62, z)); }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const u = { uT: { value: 0 }, uI: { value: 0 }, uSeed: { value: R() }, uLevel: { value: 0 }, uHue: { value: 0 }, uSpeed: { value: 0.35 + R() * 0.6 }, uCollapse: { value: 0 } };
+      const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 320, 0.025 + R() * 0.05, 5, false), new THREE.ShaderMaterial({ uniforms: u, vertexShader: RIBBON_VS, fragmentShader: RIBBON_FS, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      m.frustumCulled = false; S.add(m); this.ribbons.push({ m, u });
     }
-    this.shaftMat = shaftMat;
-    scene.add(this.shafts);
 
-    // dust motes drifting in the dark
-    this.motes = motes(1400);
-    scene.add(this.motes);
+    // rings that fly past the camera
+    this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.012, 5, 160), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), N_RING);
+    this.rings.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N_RING * 3), 3);
+    this.rings.frustumCulled = false; S.add(this.rings);
 
-    // the incoming frame from roleplay, laid over the first half-second
-    this.fromMat = new THREE.ShaderMaterial({
-      uniforms: { tPrev: { value: null }, uMix: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, fog: false,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
-      fragmentShader: `uniform sampler2D tPrev; uniform float uMix; varying vec2 vUv;
-        void main(){ gl_FragColor = vec4(texture2D(tPrev, vUv).rgb, uMix); }  // from.tex is linear light`,
-    });
-    this.fromQuad = screenQuad(this.fromMat);
-    this.fromQuad.renderOrder = 999; this.fromQuad.visible = false;
-    scene.add(this.fromQuad);
+    // concert beams from below the stage
+    this.beams = [];
+    for (let i = 0; i < N_BEAM; i++) {
+      const len = 70, geo = new THREE.ConeGeometry(4.2, len, 40, 1, true); geo.translate(0, -len / 2, 0); geo.rotateX(-Math.PI / 2);
+      const u = { uCol: { value: new THREE.Color() }, uI: { value: 0 } };
+      const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: u, vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      m.position.set((i - (N_BEAM - 1) / 2) * 7, -14, -36); m.rotation.order = 'ZXY'; m.frustumCulled = false; S.add(m); this.beams.push({ m, u });
+    }
 
-    // a light that only exists for the macro shot of the string
+    // lasers: a fan from the core
+    const lp = new Float32Array(N_LASER * 6), lc = new Float32Array(N_LASER * 6);
+    const lgeo = new THREE.BufferGeometry(); lgeo.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lgeo.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+    this.lasers = new THREE.LineSegments(lgeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    this.lasers.frustumCulled = false; this.lasers.visible = false; S.add(this.lasers);
 
-    // the plain drumhead the exit lands on: cream, one thin bronze ring, nothing else
-    const drums = this.items[3];
-    const headTex = canvasTex(1024, 1024, (g, S) => {
-      g.fillStyle = HEAD_CREAM; g.fillRect(0, 0, S, S);
-      g.strokeStyle = HEAD_BRONZE; g.lineWidth = S * 0.006;
-      g.beginPath(); g.arc(S / 2, S / 2, S * 0.5 * 0.38, 0, Math.PI * 2); g.stroke();
-    });
-    this.plainMat = new THREE.MeshBasicMaterial({ map: headTex, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
-    this.plain = new THREE.Mesh(new THREE.CircleGeometry(0.281, 96), this.plainMat);
-    this.plain.position.set(0, 0.29, 0.234);
-    this.plain.visible = false;
-    drums.inst.group.add(this.plain);
-    // a cream collar past the head's edge that only fades in for the last instants of the dive,
-    // so the shell's rim never flashes at the frame edges before the head fills the screen
-    this.collarMat = new THREE.MeshBasicMaterial({ color: HEAD_CREAM, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
-    this.collar = new THREE.Mesh(new THREE.RingGeometry(0.279, 0.5, 96, 1), this.collarMat);
-    this.collar.position.set(0, 0.29, 0.27); this.collar.renderOrder = 2;
-    this.collar.visible = false;
-    drums.inst.group.add(this.collar);
-    this.kickCenter = V(0, 0.29, 0.234);
+    // the lettering: three layers (two deep echoes in outline, the face in front)
+    await document.fonts.load('400 200px Anton');
+    const hero = this.ctx.content.band.hero || ['CLASS 8I', 'LIVE'];
+    this.typeTex = lockup(hero);
+    this.type = new THREE.Group(); this.typeLayers = [];
+    for (let k = 2; k >= 0; k--) {
+      const u = { tType: { value: this.typeTex }, uT: { value: 0 }, uFill: { value: 0 }, uSplit: { value: 0 }, uGlitch: { value: 0 }, uOpacity: { value: 0 }, uLayer: { value: k }, uHue: { value: 0 }, uBeat: { value: 0 } };
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), new THREE.ShaderMaterial({ uniforms: u, vertexShader: QUAD_VS, fragmentShader: TYPE_FS, transparent: true, depthWrite: false, depthTest: false, blending: k ? THREE.AdditiveBlending : THREE.NormalBlending, premultipliedAlpha: false }));
+      m.position.z = -k * 0.55; m.renderOrder = 10 - k; this.type.add(m); this.typeLayers.push(u);
+    }
+    this.scene.add(this.type);
 
-    // DOM
-    const c = this.ctx.content.band || {};
-    const layer = document.createElement('div');
-    layer.className = 'band-layer';
-    const cards = this.items.map((it, i) => `
-      <div class="band-card" data-i="${i}">
-        <div class="myth"><span>${esc(this.myth(it.d.key))}</span></div>
-        <div class="role">${esc(it.member.role || it.d.key)}</div>
-        <div class="name">${esc(it.member.name || '')}</div>
-      </div>`).join('');
-    layer.innerHTML = `${cards}
-      <div class="band-title"><div class="kick">${esc(c.name || 'The Band')} · Class 8I</div>
-        <div class="song">${esc(c.song || 'Break the Mould')}</div></div>
-      <div class="band-tag">${esc(c.tagline || '')}</div>
-      <div class="band-hint">Scroll to meet the band</div>`;
-    this.el.appendChild(layer);
-    this.layer = layer;
-    this.cardEls = [...layer.querySelectorAll('.band-card')];
-    this.titleEl = layer.querySelector('.band-title');
-    this.tagEl = layer.querySelector('.band-tag');
-    this.hintEl = layer.querySelector('.band-hint');
-
-    // music
-    this.music = new Music(this.ctx.audio, 'band');
-    this.envMats = new Set();
-    scene.traverse((o) => {
-      if (!o.isMesh) return;
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (m.isMeshStandardMaterial && (m.metalness >= 0.5 || m.clearcoat > 0 || m.userData.env)) { m.envMap = this.envTex; m.envMapIntensity = 0.32; m.needsUpdate = true; this.envMats.add(m); }
-      }
-    });
-    await this.music.load();
-    const route = { guitar: 0, keys: 1, choir: 2, drums: 3 };
-    this.music.on((e) => {
-      const k = route[e.layer];
-      if (k !== undefined) { this.items[k].inst.onNote(e); this.items[k].level = Math.max(this.items[k].level, e.vel ?? 0.8); }
-      if (e.layer === 'bass' || (e.layer === 'drums' && e.pad === 'kick')) this.kickPulse = this.time;
-    });
-    this.kickPulse = -100;
-
-    // camera path through the stations
-    this.camCurve = new THREE.CatmullRomCurve3(this.items.map((it) => it.d.pos.clone().add(it.d.cam)), false, 'centripetal');
-    this.lookCurve = new THREE.CatmullRomCurve3(this.items.map((it) => it.d.pos.clone().add(it.d.look)), false, 'centripetal');
-    this._v = new THREE.Vector3(); this._l = new THREE.Vector3(); this._m = new THREE.Matrix4();
+    // transitions, sound, the deck
+    this.shatter = new Shatter(this.camera);
+    this.cine = new Cine(this.ctx.audio, 'band-fx', { wet: 0.38 });
+    const c = this.ctx.content.band;
+    this.deck = new TrackDeck(this.ctx, this.el, { bus: 'band', sources: c.track || ['media/band/track.mp3'], bpm: c.bpm || 101, theme: 'band' });
+    if (!SHOT) await this.deck.load();
   }
 
-  get live() { return !SHOT && this.ctx.audio.ac.state === 'running'; }
+  /* ------------------------------------------------------------------ helpers */
+  boom(pow, t = this.time) {
+    this.boomT.setComponent(this.boomI, t); this.boomP.setComponent(this.boomI, pow); this.boomI = (this.boomI + 1) % 4;
+    this.lastBoom = t; this.lastBoomPow = pow; this.flash = Math.max(this.flash, Math.min(1, pow * 0.6)); this.shake = Math.max(this.shake, pow);
+  }
+  get sound() { return !SHOT && this.ctx.audio.ac.state === 'running'; }
 
   /* ------------------------------------------------------------------ enter */
   enter(from) {
     this.el.style.display = '';
-    this.layer.classList.remove('fade-all');
-    this.leaving = false;
-    this.ctx.audio.bus('band').gain.value = 1;
-    this.time = this.time || 0;
-    const t = this.time;
-    this.resetAll();
-    this.step = 0; this.p = this.pv = this.pTarget = 0;
-    this.entryT = t;
-
-    // incoming frame
-    const tex = from && from.tex;
-    this.fromQuad.visible = !!tex;
-    this.fromMat.uniforms.tPrev.value = tex || null;
-    this.fromMat.uniforms.uMix.value = tex ? 1 : 0;
-    Object.assign(this.post, { toneMap: tex ? 0 : 1, vignette: tex ? 0 : 0.34, grain: tex ? 0 : 0.04, bloom: 0.6 });
-
-    // the pluck, the burst, and the transport (beat 0 is the pluck)
-    const pluck = t + 0.02;
-    this.music.start(pluck);
-    this.music.layers.guitar = pluck + BAR;
-    this.music.hit('pluck', pluck, this.live, t);
-    const g = this.items[0];
-    g.armT = t; g.breakAt = t + 0.4; g.broken = true;
+    this.leaving = false; this.collapse = 0; this.dropT = Infinity; this.ignited = false; this.typeIn = Infinity;
+    this.boomT.set(-99, -99, -99, -99); this.boomP.set(0, 0, 0, 0); this.lastBoom = -99; this.flash = 0; this.shake = 0;
+    this.ctx.audio.bus('band-fx').gain.value = 1;
+    this.deck.show(false); this.lasers.visible = false;
+    this.el.classList.remove('band-out');
+    const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'implode', origin: [0.5, 0.5], dur: 1.5 });
+    this.ignAt = had ? IGNITE : 0.9;
+    Object.assign(this.post, POST, { toneMap: had ? 0 : 1, vignette: had ? 0 : POST.vignette, grain: had ? 0 : POST.grain, bloom: had ? 0.3 : POST.bloom });
+    if (this.sound) { this.cine.riser(0, this.ignAt - 0.02); this.cine.whoosh(0.1, 1.3, -0.9, 0.9, 0.35); }
+    this.beatSeen = 0;
   }
 
-  resetAll() {
-    for (const it of this.items) {
-      it.broken = false; it.breakAt = Infinity; it.armT = -100; it.dropped = false; it.level = 0; it.light = 0; it.preview = 0; it.head = 0;
-      it.mould.set(0, 0);
-      it.holder.position.copy(it.d.pos); it.holder.rotation.y = it.baseYaw;
+  ignite() {
+    this.ignited = true; this.ignT = this.time;
+    this.boom(1.6);
+    this.typeIn = this.time + 0.28;
+    if (this.sound) {
+      this.cine.impact(0, 1.3); this.cine.shimmer(0.25, 196, 5, 0.05);
+      this.padStop?.(0.5); this.padStop = this.cine.pad([98, 146.8, 196, 246.9, 293.7], 0.035, 1100);
     }
-    for (const k in this.music.layers) this.music.layers[k] = -1;
-    this.music.setOld(1, 0.01);
-    this.finaleT = Infinity; this.dayV = 0;
-    this.wall.set(0, 0);
-    this.plain.visible = false; this.plainMat.opacity = 0; this.leaveFade = 1;
-    this.collar.visible = false; this.collarMat.opacity = 0;
-    this.cardEls.forEach((e) => e.classList.remove('on'));
-    this.titleEl.classList.remove('on'); this.tagEl.classList.remove('on'); this.hintEl.classList.remove('on');
+    setTimeout(() => { if (!this.leaving && this.ctx.show.cur === this) this.deck.show(true); }, SHOT ? 0 : 900);
+  }
+
+  drop() {
+    this.dropT = this.time;
+    this.boom(2.2);
+    this.lasers.visible = true;
+    if (this.sound) { this.cine.impact(0, 1.6); this.cine.whoosh(0, 0.8, 0.9, -0.9, 0.5); this.padStop?.(2.5); this.padStop = null; }
+    if (!this.deck.playing) this.deck.play();
   }
 
   /* ------------------------------------------------------------------ steps */
   setStep(i, instant = false) {
     this.step = i;
-    const t = this.time;
-    if (instant) {
-      if (!this.music.started) this.music.start(t);
-      this.entryT = Math.min(this.entryT, t - 10);
-      this.fromQuad.visible = false;
-      Object.assign(this.post, { toneMap: 1, vignette: 0.34, grain: 0.04 });
-      this.p = this.pTarget = Math.min(i, 3); this.pv = 0;
-      this.items.forEach((it, k) => {
-        const on = k <= Math.min(i, 3);
-        it.broken = on; it.breakAt = on ? t - 10 : Infinity; it.armT = on ? t - 11 : -100; it.dropped = on && k === 3;
-        this.music.layers[it.d.layer] = on ? (k === 0 ? t : this.music.nextBeat(t)) : -1;
-        it.head = on ? 1 : 0;
-        if (on) it.mould.set(1, 0); else it.mould.set(0, 0);
-      });
-      this.music.setOld(i >= 3 ? 0 : 1, 0.01);
-      if (i >= 4) { this.finaleT = t - 20; this.music.endAt = Infinity; }
-      else {
-        this.finaleT = Infinity; this.wall.set(0, 0);
-        this.items.forEach((it) => { it.holder.position.copy(it.d.pos); it.holder.rotation.y = it.baseYaw; });
-        this.titleEl.classList.remove('on'); this.tagEl.classList.remove('on');
-      }
-      return;
-    }
-    if (i >= 4) this.startFinale(t);
-    else this.pTarget = i;
+    if (instant) { this.settle(); if (i >= 1 && this.dropT === Infinity) { this.dropT = this.time - 5; this.lasers.visible = true; } return; }
+    if (i >= 1) { if (!this.ignited) this.settle(); this.drop(); }
   }
-
-  startFinale(t) {
-    this.pTarget = 3;
-    // make sure everyone is playing, even if the presenter clicked through fast
-    this.items.forEach((it, k) => { if (!it.broken) this.arm(it, t); });
-    this.finaleT = t;
-    this.finaleFrom = { pos: this.camera.position.clone(), q: this.camera.quaternion.clone() };
-    this.music.hit('crash', t + F.burst, this.live, t);
-    this.music.endAt = this.music.nextBar(t + F.burst) + 2 * BAR;
+  /** Jump the entry to its settled state. */
+  settle() {
+    this.shatter.finish();
+    Object.assign(this.post, POST);
+    if (!this.ignited) { this.ignited = true; this.ignT = this.time - 6; this.typeIn = this.time - 5; this.deck.show(true); }
   }
-
-  /** Hand the two pooled key lights to the rigs that matter: on the walk, the brightest rigs ahead of
-   *  the camera; in the finale, one becomes a wide stage key while the other lets the drums' light go. */
-  lights(finale, ft) {
-    const cam = this.camera.position;
-    const ranked = this.items.map((it) => {
-      const front = it.holder.position.z < cam.z + 1.2 ? 1 : 0.04;
-      const d2 = it.holder.position.distanceToSquared(cam);
-      return { it, score: it.spot.intensity * front / (1 + 0.02 * d2) };
-    }).sort((a, b) => b.score - a.score);
-    const put = (l, rig, intensity) => {
-      rig.updateMatrixWorld(); rig.target.updateMatrixWorld();
-      rig.getWorldPosition(l.position); rig.target.getWorldPosition(l.target.position);
-      l.color.set('#ffd2a0'); l.angle = 0.36; l.penumbra = 0.75; l.distance = 9; l.decay = 1.6; l.intensity = intensity;
-    };
-    if (!finale) {
-      put(this.pool[0], ranked[0].it.spot, ranked[0].it.spot.intensity);
-      put(this.pool[1], ranked[1].it.spot, ranked[1].it.spot.intensity);
-      return;
-    }
-    const [key, fade] = this.pool;
-    key.position.set(0, 7.4, -33.6); key.target.position.set(0, 0.6, -40);
-    key.angle = 0.5; key.penumbra = 0.7; key.distance = 26; key.decay = 1.6;
-    key.intensity = 92 * smooth(invLerp(0.2, 2.6, ft));
-    // the second light lets go of the drums quickly, then becomes the wash that finds the wall
-    // as the crane reveals it (one light fewer for every lit pixel than a separate wash light)
-    if (ft < 0.4) {
-      const drums = this.items[3];
-      put(fade, drums.spot, drums.spot.intensity * (1 - smooth(invLerp(0, 0.4, ft))));
-      return;
-    }
-    const wallOn = smooth(invLerp(0.4, 2.6, ft));
-    fade.color.set('#ffd9b0');
-    fade.position.set(0, 6.5, -33); fade.target.position.set(0, 4.2, WALL_Z);
-    fade.angle = 0.62; fade.penumbra = 0.9; fade.distance = 30; fade.decay = 1.3;
-    fade.intensity = 90 * wallOn * (1 - smooth(invLerp(F.burst, F.burst + 0.6, ft)));
-  }
-
-  arm(it, t, lead = 0.5, walk = false) {
-    it.broken = true; it.armT = t;
-    // every mould bursts on the next beat after the camera arrives, so a click never waits on a bar line
-    it.breakAt = this.music.nextBeat(t + lead);
-    this.music.layers[it.d.layer] = it.breakAt;
-    // the drop gets its own crash, wherever in the bar it lands
-    if (walk && it.d.key === 'drums') this.music.hit('crash', it.breakAt, this.live, t);
-  }
-
-  wheel(dy) {
-    if (this.leaving || this.step >= 4) return false;
-    this.peek = clamp(this.peek + dy * 0.0009, -0.22, 0.22);
-    this.wheelAcc += dy;
-    if (this.wheelCool <= 0 && Math.abs(this.wheelAcc) > 160) {
-      const dir = Math.sign(this.wheelAcc); this.wheelAcc = 0; this.wheelCool = 0.9;
-      if (dir > 0) this.ctx.show.next(); else this.ctx.show.prev();
-    }
-    return true;
+  hurry() {
+    if (this.step === 0 && (!this.ignited || this.time < this.typeIn + 1.2)) { this.settle(); this.typeIn = Math.min(this.typeIn, this.time - 2); return true; }
+    return false;
   }
 
   /* ------------------------------------------------------------------ frame */
   update(t, dt) {
-    const music = this.music;
-    music.update(t, this.live);
-    this.wheelCool -= dt;
-    this.wheelAcc *= Math.exp(-dt * 2.5);
-    this.peek *= Math.exp(-dt * 2.2);
-
-    // travel: a soft spring between stations
-    const w = 2.3;
-    this.pv += (w * w * (this.pTarget - this.p) - 2 * w * this.pv) * dt;
-    this.p += this.pv * dt;
-
-    const et = t - this.entryT;
-    const ft = t - this.finaleT;
-    const finale = ft >= 0;
-
-    // entry fades
-    if (this.fromQuad.visible) {
-      this.fromMat.uniforms.uMix.value = 1 - smooth(invLerp(0.1, 0.45, et));
-      if (et > 0.6) this.fromQuad.visible = false;
-    }
-    if (et < 2.5 && !this.leaving) {
-      const k = smooth(invLerp(0.45, 1.6, et));
-      this.post.toneMap = Math.max(this.post.toneMap, k);
-      this.post.vignette = Math.max(this.post.vignette, 0.34 * k);
-      this.post.grain = Math.max(this.post.grain, 0.04 * k);
-    }
-
-    // moulds: crack on arming, burst on the beat
-    this.items.forEach((it, k) => {
-      // arm on the leg towards it, so the cracks spread while you travel and it bursts as you arrive
-      if (!it.broken && k > 0 && !finale && this.pTarget >= k && this.p >= k - 1) this.arm(it, t, 0.45 + clamp(k - this.p) * 1.0, true);
-      const crack = it.breakAt < Infinity ? smooth(invLerp(it.armT, it.breakAt, t)) * (t < it.breakAt ? 1 : 0) : 0;
-      const b = it.breakAt < Infinity ? clamp((t - it.breakAt) / 1.45) : 0;
-      if (b < 1 || it.mould.uniforms.uBreak.value < 1) it.mould.set(b, crack, k === 0 && et < 3 ? 0 : 0.45);
-      if (k === 3 && !it.dropped && t >= it.breakAt) { it.dropped = true; music.setOld(0, 0.06); this.dropT = t; }
-      // light: dim preview while sealed, full once open
-      const open = it.breakAt < Infinity ? smooth(invLerp(it.breakAt - 0.1, it.breakAt + 1.2, t)) : 0;
-      const pre = smooth(invLerp(1.2, 3.5, et)) * 0.28;
-      // a mould you haven't reached stays in the dark, so each myth only shows beside its own instrument
-      const dist = this.camera.position.distanceTo(it.holder.position);
-      const near = finale || it.broken ? 1 : smooth(invLerp(8.5, 4.5, dist));
-      it.mould.uniforms.uDim.value = lerp(0.1, 1, near);
-      it.light = Math.max(pre * near, open) * (k === 0 ? smooth(invLerp(0.6, 2.0, et)) : 1);
-      it.spot.intensity = 26 * it.light * (1 + 0.25 * crack);
-      it.beam.mat.uniforms.uI.value = it.light;
-      it.beam.mesh.visible = it.light > 0.003; // an unlit cone still costs its whole screen area
-      it.level *= Math.exp(-dt * 3.0);
-      it.inst.update(t);
-      // threads grow ahead of the camera once the instrument plays
-      const playing = t >= it.breakAt + 0.25;
-      let headTarget = 0;
-      if (playing) {
-        const camZ = this.camera.position.z;
-        headTarget = finale ? 1 : Math.max(0.06, it.thread.uAtZ(camZ - 14));
-      }
-      it.head += (headTarget - it.head) * (1 - Math.exp(-dt * (finale ? 0.9 : 1.4)));
-      const u = it.thread.mat.uniforms;
-      u.uHead.value = it.head; u.uTime.value = t; u.uLevel.value = it.level;
-      u.uOpacity.value = smooth(invLerp(it.breakAt + 0.2, it.breakAt + 1.2, t)) * this.leaveFade;
-      it.thread.mesh.visible = u.uOpacity.value > 0.002;
-      // float
-      if (!finale) {
-        it.lift.position.y = 0.05 + Math.sin(t * 0.7 + k * 1.7) * 0.025;
-        it.lift.rotation.z = Math.sin(t * 0.45 + k) * 0.012;
-      }
-    });
-
-    this.lights(finale, ft);
-
-    // finale: everyone floats to the stage, the threads braid, the wall breaks
-    let day = 0;
-    if (finale) {
-      this.items.forEach((it, k) => {
-        const u = ease.glide(invLerp(0.7 + 0.32 * k, 3.6 + 0.32 * k, ft));
-        it.holder.position.lerpVectors(it.d.pos, it.d.slot, u);
-        it.holder.position.y += Math.sin(Math.PI * u) * 1.1;
-        it.holder.rotation.y = lerp(it.baseYaw, it.d.slotYaw, u);
-        const land = ease.land(invLerp(3.2 + 0.32 * k, 4.0 + 0.32 * k, ft));
-        it.lift.position.y = lerp(0.05 + Math.sin(t * 0.7 + k * 1.7) * 0.025, 0, land);
-        it.lift.rotation.z *= 1 - land;
-      });
-      const crack = smooth(invLerp(F.crack0, F.crack1, ft));
-      const burst = clamp((ft - F.burst) / 2.1);
-      this.wall.set(burst, burst > 0 ? 0 : crack);
-      day = smooth(invLerp(F.day0, F.day1, ft));
-      this.stageEdge.material.emissiveIntensity = 1.4 * smooth(invLerp(3.5, 5.5, ft));
-      this.titleEl.classList.toggle('on', ft > F.title && !this.leaving);
-      this.tagEl.classList.toggle('on', ft > F.tag && !this.leaving);
-      if (ft > F.fade && !this.fadedBus) { this.fadedBus = true; if (this.live) this.ctx.audio.fade('band', 0, 3); }
-    } else {
-      this.stageEdge.material.emissiveIntensity = 0;
-      this.fadedBus = false;
-    }
-    this.dayV = day;
-    this.scene.background.copy(NIGHT).lerp(DAY, day);
-    this.scene.fog.color.copy(NIGHT).lerp(DAY, day);
-    this.scene.fog.density = lerp(0.05, 0.014, day);
-    const amb = smooth(invLerp(0.5, 2.2, et));
-    this.hemi.intensity = lerp(0.2, 0.85, day) * amb; // a touch more fill for the plaster, which no longer reflects the room
-    const envI = lerp(0.32, 0.42, day) * amb;
-    this.floorMat.emissiveIntensity = 1.5 * amb * (1 - day);
-    for (const m of this.envMats) m.envMapIntensity = envI;
-    this.skyMat.uniforms.uDay.value = day;
-    this.shaftMat.uniforms.uI.value = day * (1 - 0.4 * smooth(invLerp(10, 14, ft)));
-    // the wall stays a shadow until the crane reveals it
-    const wallOn = finale ? smooth(invLerp(0.4, 2.6, ft)) : 0;
-    this.wall.uniforms.uDim.value = lerp(0.08, 1, wallOn);
-    if (!this.leaving && et > 2.5) {
-      this.post.exposure = lerp(1, 0.9, day);
-      this.post.bloom = lerp(0.6, 0.16, day);
-      this.post.vignette = lerp(0.34, 0.12, day);
-    }
-    this.motes.material.uniforms.uTime.value = t;
-    this.motes.material.uniforms.uI.value = (1 - day * 0.6) * this.leaveFade;
-
-
-    // cards
-    const settled = Math.abs(this.p - Math.round(this.p)) < 0.1;
-    this.cardEls.forEach((el, k) => {
-      const it = this.items[k];
-      const on = !finale && !this.leaving && settled && Math.round(this.p) === k && t > it.breakAt + 0.7 && et > 3.2;
-      el.classList.toggle('on', on);
-    });
-    this.hintEl.classList.toggle('on', !finale && !this.leaving && this.step === 0 && et > 5.5 && this.p < 0.15);
-
-    if (!this.leaving) this.updateCamera(t, et, ft);
-  }
-
-  myth(key) { return this.ctx.content.band?.myths?.[key] || MYTHS[key]; }
-
-  /** A point on the high-E string over the body, the body's normal, and the across-strings axis. */
-  entryAnchor() {
-    const g = this.items[0];
-    g.holder.updateMatrixWorld(true);
-    const s = g.inst.strings[5].mesh;
-    const L = s.geometry.parameters.height;
-    const sp = s.localToWorld(new THREE.Vector3(0, -L / 2 + 0.17, 0));
-    const bq = g.inst.body.getWorldQuaternion(new THREE.Quaternion());
-    const n = new THREE.Vector3(0, 0, 1).applyQuaternion(bq);
-    const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(s.getWorldQuaternion(new THREE.Quaternion()));
-    // "up" across the strings, so the string itself reads exactly horizontal
-    const xr = new THREE.Vector3().crossVectors(n, dir).normalize();
-    return { sp, n, xr };
-  }
-
-  stationPose(p, out) {
-    const u = clamp(p / 3);
-    this.camCurve.getPoint(u, out.pos);
-    this.lookCurve.getPoint(u, out.look);
-    // a gentle sway between stations, never at them
-    const f = p - Math.floor(p);
-    const sway = Math.sin(Math.PI * f) * (p < 3 ? 1 : 0);
-    out.pos.x += sway * 0.35; out.pos.y += sway * 0.22;
-    return out;
-  }
-
-  updateCamera(t, et, ft) {
     const cam = this.camera;
-    const pose = this.stationPose(clamp(this.p + this.peek, 0, 3), { pos: new THREE.Vector3(), look: new THREE.Vector3() });
-    // breathing handheld drift
-    pose.pos.x += Math.sin(t * 0.31) * 0.03; pose.pos.y += Math.sin(t * 0.43 + 1) * 0.02;
-    // drum drop: a tiny push in
-    const dropK = this.dropT ? Math.exp(-Math.max(0, t - this.dropT) * 3) * (t >= this.dropT ? 1 : 0) : 0;
-    if (dropK > 0) { const dir = this._l.copy(pose.look).sub(pose.pos).normalize(); pose.pos.addScaledVector(dir, 0.14 * dropK); }
+    this.shatter.update(dt);
+    if (!this.ignited && t >= this.ignAt) this.ignite();
+    const ig = this.ignited ? t - this.ignT : -1;
 
-    let pos = pose.pos, look = pose.look, up = this._v.set(0, 1, 0);
-    let q = null;
-    if (ft >= 0) {
-      // crane up and over, then come down in front of the stage
-      const H = V(3.2, 8.5, -19), Hl = V(0, 0.5, -36);
-      const S = V(0, 1.75, -31.2), Sl = V(0, 2.0, -41);
-      const a = ease.glide(invLerp(0, F.crane, ft));
-      const b = ease.glide(invLerp(F.crane - 0.4, F.land, ft));
-      const p1 = new THREE.Vector3().lerpVectors(pos, H, a), l1 = new THREE.Vector3().lerpVectors(look, Hl, a);
-      pos = p1.lerp(S, b); look = l1.lerp(Sl, b);
-      pos.x += Math.sin(t * 0.25) * 0.05 * b; pos.y += Math.sin(t * 0.33) * 0.03 * b;
-      // the burst shakes the room a little
-      const sh = Math.exp(-Math.max(0, ft - F.burst) * 2.2) * (ft >= F.burst ? 1 : 0);
-      pos.x += Math.sin(t * 41) * 0.02 * sh; pos.y += Math.sin(t * 37 + 1) * 0.02 * sh;
+    // grade: the shards were drawn untouched; once they are gone the stage's grade comes up
+    if (ig >= 0 && ig < 1.2) {
+      const k = smooth(ig / 1.2);
+      this.post.toneMap = lerp(this.post.toneMap, 1, k); this.post.vignette = POST.vignette * k; this.post.grain = POST.grain * k;
+      this.post.bloom = lerp(0.3, POST.bloom, k);
     }
-    this._m.lookAt(pos, look, up);
-    const qs = new THREE.Quaternion().setFromRotationMatrix(this._m);
 
-    if (et < 4.2 && ft < 0) {
-      // entry: start in macro on the high-E string, rolled so it is horizontal, then pull back
-      const { sp, n, xr } = this.entryAnchor();
-      const mp = sp.clone().addScaledVector(n, 0.085);
-      const mm = new THREE.Matrix4().lookAt(mp, sp, xr);
-      const mq = new THREE.Quaternion().setFromRotationMatrix(mm);
-      const k = ease.glide(invLerp(0.5, 3.9, et));
-      // pull straight back first, then swing to the station
-      const back = sp.clone().addScaledVector(n, lerp(0.085, 1.5, smoother(invLerp(0.45, 2.4, et))));
-      cam.position.copy(back).lerp(pos, smoother(invLerp(1.2, 3.9, et)));
-      q = mq.clone().slerp(qs, k);
-      cam.quaternion.copy(q);
-    } else {
-      cam.position.copy(pos);
-      cam.quaternion.copy(qs);
+    // music
+    this.deck.update(t, dt);
+    const lvl = this.deck.level, beat = this.deck.beat;
+    if (this.deck.beatCount !== this.beatSeen && this.ignited && !this.leaving) {
+      this.beatSeen = this.deck.beatCount;
+      const big = this.deck.beatCount % 8 === 0;
+      this.boom(big ? 1.3 : 0.55);
     }
+    this.hue = (t * 0.012 + (this.dropT < Infinity ? 0.15 * Math.sin(t * 0.21) : 0)) % 1;
+    this.flash *= Math.exp(-dt * 5); this.shake *= Math.exp(-dt * 4.5);
+    this.post.exposure = 1 + this.flash * 0.35;
+
+    // sky + core + dust
+    const on = this.ignited ? smooth(ig / 2.2) : 0;
+    const col = this.collapse;
+    this.skyU.uT.value = t; this.skyU.uOn.value = on; this.skyU.uLevel.value = lvl; this.skyU.uHue.value = this.hue; this.skyU.uCollapse.value = col;
+    const C = this.coreU;
+    C.uT.value = t; C.uIgn.value = this.ignited ? smooth(ig / 0.35) : 0; C.uLevel.value = lvl; C.uBeat.value = beat; C.uCollapse.value = col; C.uHue.value = this.hue;
+    C.uPre.value = this.ignited ? Math.max(0, 1 - ig * 4) : smooth(invLerp(this.ignAt - 0.9, this.ignAt - 0.1, t)) * (0.8 + 0.2 * Math.sin(t * 20));
+    if (this.leaving) C.uPre.value = smooth(invLerp(0.5, 1, col)) * 1.4;
+    const D = this.dustU;
+    D.uT.value = t; D.uIgn.value = ig; D.uBoomAge.value = t - this.lastBoom; D.uBoomPow.value = this.lastBoomPow; D.uCollapse.value = col; D.uLevel.value = lvl; D.uHue.value = this.hue;
+    D.uPx.value = this.ctx.show.pixelRatio * (this.ctx.size.h / 1080);
+
+    // ribbons
+    const dropOn = this.dropT < Infinity ? smooth((t - this.dropT) / 0.6) : 0;
+    for (const r of this.ribbons) {
+      r.u.uT.value = t * (1 + dropOn * 1.5); r.u.uI.value = on * (0.7 + dropOn * 0.6); r.u.uLevel.value = lvl; r.u.uHue.value = this.hue; r.u.uCollapse.value = col;
+    }
+
+    // rings flying past (a walk through the tunnel)
+    const speed = 7 + dropOn * 16 + lvl * 10;
+    this.ringZ = (this.ringZ || 0) + dt * speed;
+    for (let i = 0; i < N_RING; i++) {
+      const z = 9 - ((i * 4.6 + this.ringZ) % (N_RING * 4.6));
+      const near = smooth(invLerp(9, 2, z)), far = smooth(invLerp(-115, -60, z));
+      const sc = (7.5 + Math.sin(i * 1.7) * 1.5 + beat * 1.2) * (1 - col * 0.9);
+      this._q.setFromAxisAngle(this._v.set(0, 0, 1), t * 0.2 * (i % 2 ? 1 : -1) + i);
+      this._m.compose(this._v.set(Math.sin(i + t * 0.3) * 0.6 * dropOn, 0, z), this._q, this._s.set(sc * 1.35, sc * 0.82, sc));
+      this.rings.setMatrixAt(i, this._m);
+      const v = on * (1 - near) * far * (0.9 + beat * 1.8) * (1 - col);
+      this._c.setHSL((0.83 + i * 0.037 + this.hue) % 1, 1, 0.55).multiplyScalar(v * 2.2);
+      this.rings.setColorAt(i, this._c);
+    }
+    this.rings.instanceMatrix.needsUpdate = true; this.rings.instanceColor.needsUpdate = true;
+
+    // beams: sweep, brighter on the beat
+    this.beams.forEach((b, i) => {
+      const sw = Math.sin(t * (0.55 + i * 0.07) + i * 1.9) * 0.55 * (1 + dropOn * 0.6);
+      b.m.rotation.set(-(Math.PI * 0.5 + 0.3) + Math.sin(t * 0.4 + i) * 0.12, 0, sw);
+      b.u.uCol.value.setHSL((0.8 + i * 0.09 + this.hue) % 1, 1, 0.55);
+      b.u.uI.value = (0.05 * on + dropOn * (0.25 + beat * 0.5)) * (1 - col);
+    });
+
+    // lasers: a fan from the core that opens and turns
+    if (this.lasers.visible) {
+      const pa = this.lasers.geometry.attributes.position.array, ca = this.lasers.geometry.attributes.color.array;
+      const open = dropOn * (1 - col);
+      for (let i = 0; i < N_LASER; i++) {
+        const a = (i / N_LASER) * Math.PI * 2 + t * 0.35 + Math.sin(t * 0.8) * 0.3;
+        const tilt = Math.sin(t * 0.5 + i * 0.4) * 0.5;
+        const L = 90 * open;
+        pa.set([0, 0, CORE_Z, Math.cos(a) * L, Math.sin(a) * L * 0.6 + tilt * 8, CORE_Z + 60 * open], i * 6);
+        this._c.setHSL((i / N_LASER + this.hue + t * 0.05) % 1, 1, 0.55).multiplyScalar((0.6 + beat * 2.4) * open);
+        ca.set([this._c.r * 3, this._c.g * 3, this._c.b * 3, 0, 0, 0], i * 6);
+      }
+      this.lasers.geometry.attributes.position.needsUpdate = true; this.lasers.geometry.attributes.color.needsUpdate = true;
+    }
+
+    // lettering: slam in, then live with the music
+    const H = 2 * 12 * Math.tan(THREE.MathUtils.degToRad(22.5));     // visible height at the lettering's depth
+    const tt = t - this.typeIn;
+    const inK = tt < 0 ? 0 : 1;
+    const land = ease.land(clamp(tt / 0.55));
+    const sc = lerp(2.8, 1, land) * (1 - col * 0.98) * (1 + beat * 0.025);
+    const w = Math.min(H * 0.98 * this.camera.aspect, H * 1.05);   // lettering width, capped for wide screens
+    this.type.scale.set(w * sc, w * sc, 1);
+    this.type.position.set(0, H * 0.14 * (1 - col), -4 + lerp(5, 0, land) * inK);
+    this.typeLayers.forEach((u) => {
+      u.uT.value = t; u.uHue.value = this.hue; u.uBeat.value = beat;
+      u.uOpacity.value = inK * smooth(tt / 0.12) * (u.uLayer.value === 0 ? 1 : 0.55);
+      u.uFill.value = smoother(invLerp(0.35, 1.6, tt));
+      u.uSplit.value = (0.025 * Math.exp(-Math.max(0, tt) * 5) + beat * 0.006 + this.flash * 0.01) * inK;
+      u.uGlitch.value = this.lastBoomPow > 1 ? Math.exp(-(t - this.lastBoom) * 7) : 0;
+    });
+    this.typeLayers[1] && (this.type.children[1].position.z = -0.55 - beat * 0.4);
+    this.typeLayers[0] && (this.type.children[0].position.z = -1.1 - beat * 0.8);
+
+    // camera: a slow walk forward and back along the tunnel axis, a breath of roll, a kick on every hit
+    const sh = this.shake * 0.12;
+    cam.position.set(Math.sin(t * 0.13) * 0.9 + (Math.random() - 0.5) * sh, Math.cos(t * 0.11) * 0.5 + (Math.random() - 0.5) * sh, 8 + Math.sin(t * 0.07) * 0.8 - dropOn * 0.6);
+    cam.lookAt(Math.sin(t * 0.09) * 1.2, Math.sin(t * 0.07) * 0.5, -30);
+    cam.rotateZ(Math.sin(t * 0.17) * 0.035 + dropOn * Math.sin(t * 0.5) * 0.02);
   }
 
   /* ------------------------------------------------------------------ exit */
   async leave() {
     this.leaving = true;
-    this.layer.classList.add('fade-all');
-    const drums = this.items[3];
-    if (drums.breakAt === Infinity || this.time < drums.breakAt + 1.45) { drums.breakAt = this.time - 2; drums.mould.set(1, 0); }
-    // threads and motes clear off the wall before the dive
-    await this.ctx.anim(0.3, (k) => { this.leaveFade = 1 - k; });
-    this.leaveFade = 0;
-    const cam = this.camera;
-    drums.inst.group.updateWorldMatrix(true, false);
-    const c = drums.inst.group.localToWorld(this.kickCenter.clone());
-    const nq = drums.inst.group.getWorldQuaternion(new THREE.Quaternion());
-    const n = new THREE.Vector3(0, 0, 1).applyQuaternion(nq);
-    const p1 = c.clone().addScaledVector(n, 0.366);
-    const m = new THREE.Matrix4().lookAt(p1, c, new THREE.Vector3(0, 1, 0).applyQuaternion(nq));
-    const q1 = new THREE.Quaternion().setFromRotationMatrix(m);
-    const p0 = cam.position.clone(), q0 = cam.quaternion.clone();
-    const post0 = { ...this.post };
-    this.plain.visible = true; this.collar.visible = true;
-    await this.ctx.anim(1.2, (k) => {
-      // ride in on an arc so the head grows square-on rather than sliding in sideways
-      const a = smoother(k);
-      cam.position.lerpVectors(p0, p1, a);
-      const lift = Math.sin(Math.PI * a) * 0.25; cam.position.y += lift * (1 - a);
-      cam.quaternion.slerpQuaternions(q0, q1, smoother(Math.min(1, k * 1.15)));
-      this.plainMat.opacity = smooth(invLerp(0.5, 0.85, k));
-      this.collarMat.opacity = smooth(invLerp(0.72, 0.9, k));
-      this.post.vignette = lerp(post0.vignette, 0, smooth(invLerp(0.4, 1, k)));
-      this.post.grain = lerp(post0.grain, 0, smooth(invLerp(0.4, 1, k)));
-      this.post.bloom = lerp(post0.bloom, 0, smooth(invLerp(0.5, 1, k)));
-      this.post.toneMap = lerp(post0.toneMap, 0, smooth(invLerp(0.55, 1, k)));
-      this.post.exposure = lerp(post0.exposure, 1, k);
-    }, ease.glide);
-    cam.position.copy(p1); cam.quaternion.copy(q1);
-    return { drumhead: { ringDiameterOfScreenHeight: 0.8, cream: HEAD_CREAM, bronze: HEAD_BRONZE } };
+    this.deck.show(false);
+    this.el.classList.add('band-out');
+    this.deck.stop(1.2);
+    if (this.sound) { this.cine.whoosh(0, 1.2, 0.8, -0.8, 0.45); this.cine.impact(1.15, 0.6); }
+    await this.ctx.anim(1.3, (k) => { this.collapse = k; this.post.bloom = lerp(POST.bloom, 1.4, k); }, ease.expoIn);
+    this.collapse = 1;
+    return { point: [0.5, 0.5], color: '#ff4fd8' };
   }
 
   exit() {
-    if (this.live) this.ctx.audio.fade('band', 0, 0.8);
-    this.music.stop();
-    this.music.endAt = 0;
+    this.deck.stop(0.6); this.deck.show(false);
+    this.padStop?.(0.8); this.padStop = null;
+    if (this.sound) this.ctx.audio.fade('band-fx', 0, 0.8);
     this.el.style.display = 'none';
-    this.leaving = false;
-    Object.assign(this.post, { bloom: 0.6, vignette: 0.34, grain: 0.04, toneMap: 1, exposure: 1 });
+    this.leaving = false; this.collapse = 0;
+    Object.assign(this.post, POST);
   }
+
+  resize(w, h) { super.resize(w, h); this.shatter?.fit(); }
 }
 
-/* ---------------------------------------------------------------- helpers */
-function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-
-/** A visible cone of light from `from` to `to` (holder-local). */
-function beamCone(from, to, angle) {
-  const len = from.distanceTo(to) * 1.05;
-  const geo = new THREE.ConeGeometry(Math.tan(angle) * len, len, 48, 1, true);
-  geo.translate(0, -len / 2, 0); geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uI: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    vertexShader: `varying float vAlong; varying vec3 vN; varying vec3 vV;
-      void main(){ vAlong = 1.0 - uv.y; vec4 wp = modelMatrix*vec4(position,1.); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition-wp.xyz);
-        gl_Position = projectionMatrix*viewMatrix*wp; }`,
-    fragmentShader: `uniform float uI; varying float vAlong; varying vec3 vN; varying vec3 vV;
-      void main(){ float e = pow(abs(dot(vN, vV)), 1.6);
-        float a = pow(1.0 - vAlong, 0.7) * smoothstep(0.0, 0.08, vAlong) * smoothstep(1.0, 0.7, vAlong);
-        gl_FragColor = vec4(vec3(1.0,0.82,0.6) * a * e * uI * 0.045, 1.0); }`,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.copy(from); mesh.lookAt(to);
-  mesh.frustumCulled = false;
-  return { mesh, mat };
-}
-
-/** The path a thread takes: out of its instrument, along its own lane, into the halo. */
-function threadCurve(it, n) {
-  const d = it.d;
-  const start = d.pos.clone().add(V(0, it.inst.focus.y + 0.05, 0.05));
-  const pts = [start, start.clone().add(V(0, 0.25, -0.6))];
-  const [laneX, laneY] = d.lane;
-  for (let z = d.pos.z - 2.5; z > -33; z -= 3) {
-    const k = (d.pos.z - z);
-    pts.push(V(laneX + Math.sin(k * 0.35 + it.i) * 0.45, laneY + Math.sin(k * 0.27 + it.i * 2) * 0.35, z));
-  }
-  // rise into the halo and wind round it, braided with the others
-  const a0 = Math.atan2(pts[pts.length - 1].z - HALO.c.z, pts[pts.length - 1].x - HALO.c.x);
-  const turns = 1.35;
-  for (let s = 0; s <= 40; s++) {
-    const f = s / 40;
-    const a = a0 + f * Math.PI * 2 * turns;
-    const br = Math.sin(a * 5 + (it.i * Math.PI * 2) / n);
-    const r = HALO.r + br * 0.11 + (1 - smooth(f * 3)) * 1.2;
-    const y = HALO.c.y + Math.cos(a * 5 + (it.i * Math.PI * 2) / n) * 0.11 - (1 - smooth(f * 3)) * 0.6;
-    pts.push(V(HALO.c.x + Math.cos(a) * r, y, HALO.c.z + Math.sin(a) * r));
-  }
-  return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-}
-
-/** Slow dust in the dark, brighter where light would catch it. */
-function motes(count) {
-  const r = Math.random; const pos = new Float32Array(count * 3); const seed = new Float32Array(count);
-  let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  for (let i = 0; i < count; i++) { pos.set([(rnd() - 0.5) * 9, rnd() * 4.5, 3 - rnd() * 50], i * 3); seed[i] = rnd(); }
-  void r;
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uI: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    vertexShader: `attribute float aSeed; uniform float uTime; varying float vA;
-      void main(){ vec3 p = position; float t = uTime * (0.04 + aSeed * 0.05);
-        p.x += sin(t * 3.0 + aSeed * 40.0) * 0.25; p.y += mod(t + aSeed * 4.5, 4.5) - aSeed * 4.5 * 0.0; p.y = mod(p.y, 4.5);
-        p.z += cos(t * 2.0 + aSeed * 20.0) * 0.2;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
-        float d = -mv.z; vA = smoothstep(0.3, 1.5, d) * (1.0 - smoothstep(8.0, 22.0, d)) * (0.35 + 0.65 * fract(aSeed * 13.7));
-        gl_PointSize = clamp((0.8 + aSeed * 1.6) * 9.0 / d, 1.0, 7.0); }`,
-    fragmentShader: `uniform float uI; varying float vA;
-      void main(){ vec2 q = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(q));
-        gl_FragColor = vec4(vec3(1.0, 0.86, 0.66) * a * vA * uI * 0.5, 1.0); }`,
-  });
-  const pts = new THREE.Points(geo, mat);
-  pts.frustumCulled = false;
-  return pts;
+/** The hero lockup on one canvas: R = fill, G = outline. Line 1 wide and tracked, line 2 enormous. */
+function lockup([l1, l2]) {
+  const W = 2048, Hh = 1024, c = document.createElement('canvas'); c.width = W; c.height = Hh;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, Hh);
+  const fit = (txt, size, maxW, spacing) => { let s = size; for (;;) { g.font = `400 ${s}px Anton`; if ('letterSpacing' in g) g.letterSpacing = `${spacing * s}px`; if (g.measureText(txt).width <= maxW || s < 40) return s; s -= 8; } };
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const draw = (chan) => {
+    g.globalCompositeOperation = 'lighter';
+    const s1 = fit(l1, 210, W * 0.8, 0.22);
+    g.font = `400 ${s1}px Anton`; if ('letterSpacing' in g) g.letterSpacing = `${0.22 * s1}px`;
+    const y1 = Hh * 0.28;
+    if (chan === 'r') { g.fillStyle = '#f00'; g.fillText(l1, W / 2 + 0.11 * s1, y1); }
+    else { g.strokeStyle = '#0f0'; g.lineWidth = 5; g.strokeText(l1, W / 2 + 0.11 * s1, y1); }
+    const s2 = fit(l2, 700, W * 0.94, 0.02);
+    g.font = `400 ${s2}px Anton`; if ('letterSpacing' in g) g.letterSpacing = `${0.02 * s2}px`;
+    const y2 = Hh * 0.93;
+    if (chan === 'r') { g.fillStyle = '#f00'; g.fillText(l2, W / 2, y2); }
+    else { g.strokeStyle = '#0f0'; g.lineWidth = 7; g.strokeText(l2, W / 2, y2); }
+  };
+  draw('r'); draw('g');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  return tex;
 }

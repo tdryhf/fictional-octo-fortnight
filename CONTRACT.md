@@ -24,9 +24,10 @@ Ask for any shared change (core/, main.js, content.js, styles.css, media registr
 | Task | Folder(s) | Branch |
 |---|---|---|
 | 1 Opening | `src/sections/title/`, `film/`, `prayer/` | `sec/opening` |
-| 2 Thought + roleplay | `src/sections/totd/`, `roleplay/` | `sec/thought-roleplay` |
+| 2 Thought + skits + backdrops | `src/sections/thought/`, `skit/`, `backdrop/` | `sec/thought-roleplay` |
 | 3 Band | `src/sections/band/` | `sec/band` |
 | 4 Dance → anthem | `src/sections/dance/`, `thanks/`, `anthem/` | `sec/finale` |
+| shared | `src/sections/_shared/` (TrackDeck music button, Shatter 3D seam, Cine sound design) | any |
 
 Your section's own media/audio files go in `public/media/<section>/`. Push to your branch only; the integrator merges to `main`.
 Each folder's `index.js` default-exports a class extending `Section` (`src/core/section.js`).
@@ -54,15 +55,16 @@ Every transition carries one element from the slide before into the next, like a
 1. **Title → Film** (task 1): a blade of light ignites across the shadow-play loop (on the loop's own light sweep when it is crossing the middle of the stage, else at the centre), sparks fly, the stage splits into two flats that swing away, light floods the gap and the camera flies through into the film's smoke (2.95 s; the film starts 1.7 s in). Title `leave()` returns `{ gateX, onBlade, bladeX, videoTime }`: `gateX` is the cut's x in uv (0..1), `onBlade` whether it rides the loop's own blade, `bladeX` where that blade is this frame (null if none) so the film can paint it out, `videoTime` the loop's current time.
 2. **Film → Prayer** (task 1): the film's last frame (grey smoke) parts like cloud around a rising sun: the orbital sunrise.
 3. **Prayer → Thought** (task 1 leaves, task 2 enters): prayer's `leave()` ends with the sunrise drawn in to **one warm dawn glow (`#ffd59a` core) on near-black, centred, about 25 % of screen height**. Thought's `enter()` catches that light on its first sheet of paper.
-4. **Thought → Roleplay** (task 2): its own choice (page folds into a paper theatre; stereotype labels on marionette strings that get cut).
-5. **Roleplay → Band** (task 2 leaves, task 3 enters): roleplay's `leave()` ends on **one warm-gold vibrating string (`#e9c48a`), horizontal, centred (y = 50 %), full width, on near-black**. Band's `enter()` plucks it: it is a guitar string, and the camera pulls back from it into the walkthrough.
-6. **Band → Dance** (task 3 leaves, task 4 enters): band's `leave()` dives into the kick drum until its **cream drumhead with a thin bronze ring fills the screen, centred, seen square-on**. Dance's `enter()` turns that drumhead into the dance floor seen from above, and pulls up.
-7. **Dance → Thank you** (task 4): the mirror ball's light spots lift off and become rising sky lanterns.
+Running order (Dec 2026): Title, Film, Prayer, Thought, Skit 1, Skit 1 backdrops, Band, Skit 2, Skit 2 backdrops, Dance, Thank you, Anthem.
+A backdrop section with no images listed in `content.backdrops` is skipped automatically.
+4. **Thought → Skit 1 → backdrops → Band → Skit 2 → backdrops → Dance**: each incoming section breaks the previous slide's last frame
+   (`from.tex`) into 3D glass shards with `_shared/shatter.js` (skits: explode outward; backdrops: peel toward the camera; band:
+   implode into the singularity; dance: burst). On a dev jump (`from.tex` null) each section starts on its own.
+7. **Dance → Thank you** (task 4): the word lifts away; the dancers' and floor's light points (`leave()` returns `{ spots }` in NDC) become rising sky lanterns.
 8. **Thank you → Anthem** (task 4): the lanterns gather into the 24 spokes of the Ashoka Chakra; the tricolour unfurls behind it.
 
 ## Design language
-- Palette (CSS vars in `src/styles.css`): ink `#0b0907`, paper `#efe5cf`, bronze `#c79f63`, bronze-hi `#e9c48a`, dawn `#ffd59a`, future `#9fd8ff`.
-  Anthem uses the official tricolour: saffron `#FF9933`, white `#FFFFFF`, green `#138808`, chakra navy `#000080`.
+- Anthem uses the official tricolour: saffron `#FF9933`, white `#FFFFFF`, green `#138808`, chakra navy `#000080`.
 - Type: Playfair Display (headlines), Cormorant Garamond (lyrical lines), Inter (body), Space Mono (small kickers, letter-spaced),
   Anton (only for the hip-hop beat), Noto Serif Devanagari (Hindi).
 - Motion: `ease.silk` for arrivals, `ease.glide` for camera moves, `ease.land` for weighty landings. Entries 1.2–2.4 s.

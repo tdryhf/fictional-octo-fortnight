@@ -1,301 +1,349 @@
-// DANCE: THEN & NOW (task 4)
-// Seam 6 in: frame 0 redraws the band's last frame in this scene (cream drumhead square-on, its bronze
-// ring 0.8 of the screen high, which is this floor's rim ring); the cream beyond it draws in to the floor
-// seen from above; the camera pulls up into a three-quarter view while a skirt of silk, laid out
-// flat on the floor, rises into a spinning flare: a dancer drawn only in cloth.
-// Steps: THEN (Kathak, bronze silk, one warm overhead light) → BRIDGE (retro Bollywood: the mirror
-// ball comes down, sequins, rose-gold light) → NOW (hip-hop: daylight white, glass blue, beat rings).
-// Seam 7 out: the mirror ball's light spots lift off the floor; their screen positions are handed
-// to Thank You, where they become sky lanterns. Silent: the dance music is live.
+// DANCE. One dance, one word. "DANCE" stands huge across the top of the frame, each letter its own
+// slab of light that slams in from behind the audience; the music's spectrum runs inside the letters
+// (bass in the middle, treble at the ends) and across an LED floor below, where five dancers move as
+// one, beat for beat. The track button sits bottom-right; the music lives at public/media/dance/.
+//
+// Steps: 0 the word lands, the floor wakes, the dancers hold their first pose
+//        1 drop: the track starts (if it is not already playing) and the whole rig goes full
+// Entry: the previous slide's last frame bursts outward as shards. Exit: the letters lift away and
+// the dancers' light points are handed to Thank You as its lanterns.
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
-import { clamp, lerp, damp, ease, invLerp } from '../../core/util.js';
-import { makeSilk } from './silk.js';
+import { clamp, lerp, smooth, ease } from '../../core/util.js';
 import { makeDancer } from './dancer.js';
-import { makeStage, FLOOR_R, SPOTS, RING_K } from './stage.js';
-import { Reveal } from './fx.js';
+import { Shatter } from '../_shared/shatter.js';
+import { TrackDeck } from '../_shared/track.js';
+import { Cine } from '../_shared/cine.js';
 import './dance.css';
 
-const KEY = [new THREE.Color(1.0, 0.78, 0.52), new THREE.Color(1.0, 0.6, 0.52), new THREE.Color(0.86, 0.93, 1.0)];
-const CONE = [new THREE.Color(1.0, 0.84, 0.62), new THREE.Color(1.0, 0.72, 0.62), new THREE.Color(0.85, 0.93, 1.0)];
-const ERA_SPIN = [0.62, 0.95, 1.4];
-const ERA_FLARE = [0.8, 0.93, 1.0];
-// the dancer's body (near-black, tinted) and the light that edges it, per era
-const BODY = [new THREE.Color(0.07, 0.035, 0.022), new THREE.Color(0.075, 0.03, 0.04), new THREE.Color(0.035, 0.04, 0.05)];
-const RIM = [new THREE.Color(1.0, 0.78, 0.5), new THREE.Color(1.0, 0.66, 0.6), new THREE.Color(0.82, 0.92, 1.0)];
-const BPM = 95;
-const BG = [new THREE.Color(0x070504), new THREE.Color(0x0a0507), new THREE.Color(0x05070a)];
-const TAN20 = Math.tan(THREE.MathUtils.degToRad(20));   // half the vertical fov (40)
-const POST = { bloom: 0.6, bloomRadius: 0.6, bloomThreshold: 0.86, toneMap: 1, exposure: 1.05, vignette: 0.34, grain: 0.03, saturation: 1 };
-// the band hands over with its grade switched off, except its saturation
-const POST_IN = { bloom: 0, toneMap: 0, exposure: 1, vignette: 0, grain: 0, saturation: 0.9 };
+const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
+const POST = { bloom: 0.95, bloomThreshold: 0.6, bloomRadius: 0.7, saturation: 1.14, vignette: 0.45, grain: 0.03, exposure: 1, toneMap: 1 };
+const LETTER_H = 5.6;           // world height of the word
+const WORD_Z = -7, WORD_Y = 9.6;
+const FORMATION = [[-5.4, -3.6], [-2.7, -1.4], [0, 0.6], [2.7, -1.4], [5.4, -3.6]];
+const RIMS = ['#ff3df0', '#ff7a3d', '#ffe14d', '#3dffe0', '#8a5cff'];
+const N_SPARK = 2400, N_BEAM = 7;
+
+const PAL = /* glsl */`
+vec3 pal(float x){ x = fract(x);
+  vec3 a = vec3(1.0, 0.24, 0.94), b = vec3(1.0, 0.48, 0.24), c = vec3(1.0, 0.88, 0.3), d = vec3(0.24, 1.0, 0.88), e = vec3(0.54, 0.36, 1.0);
+  float s = x * 5.0;
+  return s < 1.0 ? mix(a, b, s) : s < 2.0 ? mix(b, c, s - 1.0) : s < 3.0 ? mix(c, d, s - 2.0) : s < 4.0 ? mix(d, e, s - 3.0) : mix(e, a, s - 4.0); }`;
+
+const VS = /* glsl */`varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+
+// a letter: R = fill, G = outline. Inside the fill an equaliser of LED slats rises with the music.
+const LETTER_FS = /* glsl */`
+uniform sampler2D tL, tBars; uniform float uX0, uX1, uT, uHue, uBeat, uOn, uOpacity, uPad, uGlow;
+varying vec2 vUv; ${PAL}
+void main(){
+  vec2 s = texture2D(tL, vUv).rg;
+  float a = max(s.r, s.g) * uOpacity; if (a < 0.003) discard;
+  float gx = mix(uX0, uX1, vUv.x), bi = abs(gx - 0.5) * 1.9;
+  float bar = texture2D(tBars, vec2(0.01 + bi * 0.9, 0.5)).r * 1.25 * uOn;
+  float g = (vUv.y - uPad) / (1.0 - 2.0 * uPad);
+  float lit = smoothstep(bar + 0.015, bar - 0.015, g);
+  float slat = smoothstep(0.18, 0.3, fract(vUv.y * 38.0)) * smoothstep(0.98, 0.86, fract(vUv.y * 38.0));
+  vec3 hot = pal(gx * 0.7 + g * 0.25 + uHue);
+  vec3 col = hot * s.r * (0.12 + 0.1 * uGlow + 1.7 * lit * slat);
+  col += vec3(1.0) * s.r * smoothstep(0.018, 0.0, abs(g - bar)) * uOn * 1.6;           // the peak line
+  col += mix(vec3(1.0), hot, 0.35) * s.g * (1.0 + 1.6 * uBeat + 0.6 * uGlow);
+  gl_FragColor = vec4(col, a);
+}`;
+
+// LED floor: tiles light outward from the centre as far as the spectrum reaches; each beat sends a ring.
+const FLOOR_FS = /* glsl */`
+uniform sampler2D tBars; uniform float uT, uHue, uOn, uRing, uLight;
+varying vec2 vUv; varying vec3 vW; ${PAL}
+float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+void main(){
+  vec2 p = vW.xz - vec2(0.0, -1.0);
+  vec2 c = floor(p / 0.9), f = fract(p / 0.9);
+  float r = length((c + 0.5) * 0.9);
+  float bi = clamp(r / 16.0, 0.0, 1.0);
+  float bar = texture2D(tBars, vec2(0.01 + bi * 0.9, 0.5)).r * 1.3;
+  float tile = smoothstep(0.0, 0.07, f.x) * smoothstep(1.0, 0.93, f.x) * smoothstep(0.0, 0.07, f.y) * smoothstep(1.0, 0.93, f.y);
+  float lit = step(bi, bar) * uOn;
+  float ring = exp(-pow((r - uRing * 15.0) * 0.7, 2.0)) * exp(-uRing * 2.2);
+  float twinkle = step(0.93, h(c + floor(uT * 4.0))) * 0.35 * uOn;
+  float ang = atan(p.y, p.x) / 6.2831;
+  vec3 hot = pal(r * 0.035 + ang * 0.5 + uHue);
+  float k = (0.06 + lit * 0.75 + ring * 1.4 + twinkle) * tile;
+  vec3 col = hot * k * exp(-r * 0.07) + vec3(0.006, 0.004, 0.012);
+  // a soft hot spot under the dancers so their feet sit on something
+  col += vec3(1.0, 0.75, 0.9) * 0.05 * exp(-dot(p, p) * 0.02) * uLight;
+  gl_FragColor = vec4(col * uLight, 1.0);
+}`;
+
+const BEAM_VS = /* glsl */`uniform float uLen; varying float vH; varying vec3 vN, vV;
+void main(){ vH = -position.y / uLen; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`;
+const BEAM_FS = /* glsl */`uniform vec3 uCol; uniform float uI; varying float vH; varying vec3 vN, vV;
+void main(){ float f = abs(dot(vN, vV)); float a = pow(f, 2.2) * pow(1.0 - vH, 1.6) * smoothstep(0.0, 0.04, vH) * uI; gl_FragColor = vec4(uCol * a, 1.0); }`;
+
+const SPARK_VS = /* glsl */`attribute vec4 aSeed; uniform float uT, uPx, uKick, uOn; varying float vA; varying float vC;
+void main(){
+  float life = fract(aSeed.w + uT * (0.05 + 0.08 * aSeed.z));
+  vec3 p = vec3((aSeed.x - 0.5) * 34.0, life * 18.0, -14.0 + aSeed.y * 18.0);
+  p.x += sin(uT * 0.7 + aSeed.y * 30.0) * 0.6;
+  p.y += uKick * aSeed.z * 0.8;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+  vA = sin(life * 3.1416) * uOn * (0.4 + 0.6 * uKick); vC = aSeed.x + aSeed.y;
+  gl_PointSize = uPx * (2.0 + 5.0 * aSeed.z) * (14.0 / -mv.z);
+}`;
+const SPARK_FS = /* glsl */`uniform float uHue; varying float vA; varying float vC; ${PAL}
+void main(){ float d = length(gl_PointCoord - 0.5); float s = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(mix(vec3(1.0), pal(vC * 0.5 + uHue), 0.6) * s * s * vA, 1.0); }`;
 
 export default class Dance extends Section {
   static id = 'dance';
-  static title = 'Dance: Then & Now';
+  static title = 'Dance';
 
   constructor(ctx) {
     super(ctx);
-    this.steps = 3;
+    this.steps = 2;
     this.post = { ...POST };
-    this.camera = new THREE.PerspectiveCamera(40, ctx.size.aspect, 0.05, 200);
-    this.scene.background = BG[0].clone();
-    this.scene.fog = new THREE.Fog(0x060504, 14, 30);
-
-    this.stage = makeStage();
-    this.scene.add(this.stage.group);
-    this.silk = makeSilk();
-    this.scene.add(this.silk.mirror, this.silk.mesh);
-    this.dancer = makeDancer();
-    this.scene.add(this.dancer.mirror, this.dancer.group);
-
-    // the spots that lift off the floor on the way out (seam 7)
-    const lg = new THREE.BufferGeometry();
-    this.liftPos = new Float32Array(SPOTS * 3);
-    this.liftA = new Float32Array(SPOTS);
-    lg.setAttribute('position', new THREE.BufferAttribute(this.liftPos, 3));
-    lg.setAttribute('aA', new THREE.BufferAttribute(this.liftA, 1));
-    this.liftU = { uAmt: { value: 0 }, uPx: { value: 1 } };
-    this.lift = new THREE.Points(lg, new THREE.ShaderMaterial({
-      uniforms: this.liftU, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
-      vertexShader: `uniform float uPx; attribute float aA; varying float vA;
-        void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; vA = aA;
-          gl_PointSize = uPx*(26.0+40.0*aA)*(8.0/-mv.z); }`,
-      fragmentShader: `uniform float uAmt; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c);
-        float a = (smoothstep(0.5,0.0,d)*0.35 + smoothstep(0.14,0.0,d)) * vA * uAmt;
-        gl_FragColor = vec4(vec3(1.0,0.78,0.48)*a*1.4, 1.0); }`,
-    }));
-    this.lift.frustumCulled = false; this.lift.renderOrder = 5; this.lift.visible = false;
-    this.scene.add(this.lift);
-
-
-    this.v = { snap: 0, era: 0, spin: 0, spinSpeed: ERA_SPIN[0], flare: ERA_FLARE[0], ballY: 11, spotAmt: 0, light: 1, beatAmt: 0 };
-    this.target = { era: 0, ballY: 11, spotAmt: 0 };
-    this.key = KEY[0].clone(); this.cone = CONE[0].clone();
-    this.entry = 99; this.leaving = false; this.spotKeep = 1;
-    this._look = new THREE.Vector3(); this._v = new THREE.Vector3();
-    this.w = ctx.size.w; this.h = ctx.size.h;
-    this.buildDOM();
+    this.camera = new THREE.PerspectiveCamera(40, ctx.size.aspect, 0.1, 300);
+    this.camera.position.set(0, 3.4, 18);
+    this.scene.add(this.camera);
+    this.scene.background = new THREE.Color(0x020106);
+    this.scene.fog = new THREE.FogExp2(0x020106, 0.018);
+    this.light = 1; this.hue = 0; this.ring = 9; this.kick = 0; this.punch = 0;
+    this.dropT = Infinity; this.leaving = false; this.lift = 0;
+    this.clock = 0; this._v = new THREE.Vector3(); this._look = new THREE.Vector3();
   }
 
   async load() {
-    // a dark room with a few soft panels, so the mirror ball has something to reflect
-    const r = this.ctx.renderer;
-    const pm = new THREE.PMREMGenerator(r);
-    const room = new THREE.Scene();
-    room.add(new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshBasicMaterial({ color: 0x050403, side: THREE.BackSide })));
-    const panel = (c, x, y, z, s) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s * 0.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); };
-    panel(0xffd2a0, 0, 9, 0, 6); panel(0xff9a70, -9, 2, 3, 4); panel(0x9fd8ff, 9, 1, -4, 3); panel(0xffe6c0, 2, -3, 9, 5);
-    this.env = pm.fromScene(room, 0.03).texture;
-    this.stage.ballMat.envMap = this.env; this.stage.ballMat.needsUpdate = true;
-    pm.dispose();
+    const S = this.scene, c = this.ctx.content.dance || {};
+    // the spectrum, shared by the word and the floor
+    this.barData = new Uint8Array(96 * 4);
+    this.barTex = new THREE.DataTexture(this.barData, 96, 1, THREE.RGBAFormat);
+    this.barTex.magFilter = this.barTex.minFilter = THREE.LinearFilter; this.barTex.needsUpdate = true;
+
+    // floor
+    this.floorU = { tBars: { value: this.barTex }, uT: { value: 0 }, uHue: { value: 0 }, uOn: { value: 0 }, uRing: { value: 9 }, uLight: { value: 1 } };
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.ShaderMaterial({ uniforms: this.floorU, vertexShader: VS, fragmentShader: FLOOR_FS }));
+    floor.rotation.x = -Math.PI / 2; S.add(floor);
+
+    // the dancers
+    this.dancers = FORMATION.map(([x, z], i) => {
+      const d = makeDancer();
+      const holder = new THREE.Group(); holder.add(d.group); holder.position.set(x, 0, z);
+      holder.rotation.y = -x * 0.025;
+      const U = d.uniforms;
+      U.uBody.value.setRGB(0.02, 0.012, 0.03); U.uKeyCol.value.setRGB(1, 0.75, 0.95);
+      U.uRimCol.value.set(RIMS[i]); U.uMirror.value = 0; U.uRim.value = 1.6;
+      d.bellU.uAmt.value = 0;
+      S.add(holder);
+      return { d, holder, rim: new THREE.Color(RIMS[i]) };
+    });
+
+    // beams from the rig above
+    this.beams = [];
+    for (let i = 0; i < N_BEAM; i++) {
+      const len = 30, geo = new THREE.ConeGeometry(2.6, len, 36, 1, true); geo.translate(0, -len / 2, 0);
+      const u = { uCol: { value: new THREE.Color(RIMS[i % RIMS.length]) }, uI: { value: 0 }, uLen: { value: len } };
+      const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: u, vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      m.position.set((i - (N_BEAM - 1) / 2) * 5.2, 19, -9); m.frustumCulled = false; S.add(m);
+      this.beams.push({ m, u, ph: i * 0.9 });
+    }
+
+    // sparks drifting up through the light
+    const sg = new THREE.BufferGeometry(); const seeds = new Float32Array(N_SPARK * 4);
+    let s = 7; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let i = 0; i < seeds.length; i++) seeds[i] = R();
+    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N_SPARK * 3), 3));
+    sg.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
+    this.sparkU = { uT: { value: 0 }, uPx: { value: 1 }, uKick: { value: 0 }, uOn: { value: 0 }, uHue: { value: 0 } };
+    const sp = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: this.sparkU, vertexShader: SPARK_VS, fragmentShader: SPARK_FS, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    sp.frustumCulled = false; S.add(sp);
+
+    // the word
+    await document.fonts.load('400 200px Anton');
+    this.word = new THREE.Group(); S.add(this.word);
+    this.letters = [...(c.hero || 'DANCE')].filter((ch) => ch.trim()).map((ch) => this.makeLetter(ch));
+    this.layout();
+
+    this.shatter = new Shatter(this.camera);
+    this.cine = new Cine(this.ctx.audio, 'dance-fx', { wet: 0.34 });
+    this.deck = new TrackDeck(this.ctx, this.el, { bus: 'dance', sources: c.track || ['media/dance/track.mp3'], bpm: c.bpm || 112, theme: 'dance' });
+    this.bpm = c.bpm || 112;
+    if (!SHOT) await this.deck.load();
   }
 
-  buildDOM() {
-    const c = this.ctx.content.dance;
-    const [t1, t2] = c.title.split(':').map((s) => s.trim());
-    this.el.innerHTML = `<div class="dn">
-      <div class="dn-title"><div class="dn-t1">${t1}</div><div class="dn-t2">${t2}</div></div>
-      ${c.parts.map((p, i) => `<div class="dn-era dn-e${i}">
-        <div class="dn-style">${p.style}</div>
-        <div class="dn-line">${p.line}</div></div>`).join('')}
-    </div>`;
-    this.root = this.el.querySelector('.dn');
-    this.rTitle = new Reveal(this.el.querySelector('.dn-title'), { y: 3, blur: 10, k: 1.8 });
-    this.rEra = [...this.el.querySelectorAll('.dn-era')].map((e) => new Reveal(e, { y: 2.4, blur: 8, k: 2.2 }));
+  makeLetter(ch) {
+    const size = 600, pad = 60;
+    const cv = document.createElement('canvas'), g = cv.getContext('2d');
+    g.font = `400 ${size}px Anton`;
+    const m = g.measureText(ch);
+    const asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+    cv.width = Math.ceil(m.actualBoundingBoxLeft + m.actualBoundingBoxRight) + pad * 2; cv.height = Math.ceil(asc + desc) + pad * 2;
+    g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
+    g.font = `400 ${size}px Anton`; g.textBaseline = 'alphabetic';
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = '#f00'; g.fillText(ch, pad + m.actualBoundingBoxLeft, pad + asc);
+    g.strokeStyle = '#0f0'; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeText(ch, pad + m.actualBoundingBoxLeft, pad + asc);
+    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+    const u = { tL: { value: tex }, tBars: { value: this.barTex }, uX0: { value: 0 }, uX1: { value: 1 }, uT: { value: 0 }, uHue: { value: 0 },
+      uBeat: { value: 0 }, uOn: { value: 0 }, uOpacity: { value: 0 }, uPad: { value: pad / cv.height }, uGlow: { value: 0 } };
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: LETTER_FS, transparent: true, depthWrite: false }));
+    mesh.renderOrder = 5;
+    const H = LETTER_H * cv.height / (asc + desc);
+    mesh.scale.set(H * cv.width / cv.height, H, 1);
+    this.word.add(mesh);
+    return { mesh, u, w: LETTER_H * (cv.width - pad * 2) / (asc + desc), home: new THREE.Vector3(), seed: Math.random() };
   }
 
-  showEra(i, instant) { this.rEra.forEach((r, k) => r.set(k === i, instant)); }
+  /** Centre the word and keep it inside the frame on any aspect ratio. */
+  layout() {
+    const gap = LETTER_H * 0.1;
+    const total = this.letters.reduce((a, l) => a + l.w, 0) + gap * (this.letters.length - 1);
+    const dist = this.camera.position.z - WORD_Z;
+    const viewW = 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
+    const k = Math.min(1, (viewW * 0.84) / total);
+    this.word.scale.setScalar(k);
+    let x = -total / 2;
+    for (const l of this.letters) {
+      l.home.set(x + l.w / 2, 0, 0); x += l.w + gap;
+      l.u.uX0.value = (l.home.x - l.w / 2 + total / 2) / total; l.u.uX1.value = (l.home.x + l.w / 2 + total / 2) / total;
+    }
+    this.word.position.set(0, WORD_Y - (1 - k) * 1.4, WORD_Z);
+  }
+
+  get sound() { return !SHOT && this.ctx.audio.ac.state === 'running'; }
 
   enter(from) {
-    this.leaving = false; this.spotKeep = 1;
-    this.v.light = 1; this.liftU.uAmt.value = 0; this.lift.visible = false;
-    this.root.classList.remove('out');
-    this.v.spin = 0; this.v.snap = 0; this.v.era = 0; this.v.ballY = 14; this.v.spotAmt = 0;
-    // seam 6: frame 0 is the band's last frame, drawn by this scene: the cream drumhead square-on,
-    // its bronze ring 0.8 of the screen high. That ring is this floor's rim ring.
-    const dh = (from && from.state && from.state.drumhead) || {};
-    const F = this.stage.floorU;
-    F.uCream.value.set(dh.cream || '#e9dfc8'); F.uBronze.value.set(dh.bronze || '#a8773a');
-    this.ringDia = dh.ringDiameterOfScreenHeight || 0.8;
-    // (0.9984: the band draws its ring on a 1024 canvas, which lands it about half a texel wide of 0.8 H)
-    this.H0 = (FLOOR_R * RING_K) / (this.ringDia * TAN20) * 0.9984;
-    Object.assign(this.post, POST, POST_IN); this.postDone = false;
-    this.rTitle.set(false, true); this.showEra(-1, true);
-    this.entry = 0; this.wordsAt = 6.4;
-    this.setStep(0, false);
+    this.el.style.display = '';
+    this.el.classList.remove('dn-out');
+    this.leaving = false; this.lift = 0; this.light = 1; this.dropT = Infinity; this.clock = 0; this.ring = 9;
+    this.ctx.audio.bus('dance-fx').gain.value = 1;
+    const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'explode', origin: [0.5, 0.42], dur: 1.3 });
+    this.t0 = had ? 0.55 : 0.15;      // the first letter lands this long after enter
+    this.landed = 0;
+    Object.assign(this.post, POST, { toneMap: had ? 0 : 1, vignette: had ? 0 : POST.vignette, grain: had ? 0 : POST.grain });
+    this.deck.show(false);
+    if (this.sound) { this.cine.whoosh(0, 1.0, 0.8, -0.6, 0.4); this.padStop?.(0.3); this.padStop = this.cine.pad([110, 164.8, 220, 277.2], 0.03, 900); }
+    setTimeout(() => { if (!this.leaving && this.ctx.show.cur === this) this.deck.show(true); }, SHOT ? 0 : 2200);
   }
 
   setStep(i, instant = false) {
     this.step = i;
-    this.target.era = i;
-    // a click while the entry is still playing brings the era's words forward, so it never feels missed
-    if (!instant && i > 0 && this.entry < this.wordsAt) this.wordsAt = Math.min(this.wordsAt, this.entry + 0.6);
-    // the mirror ball belongs to the retro era: it comes down for BRIDGE and goes back up for NOW
-    this.target.ballY = i === 1 ? 5.0 : 14;
-    this.target.spotAmt = i === 1 ? 1 : 0;
-    if (instant) {
-      this.entry = 99;
-      Object.assign(this.v, { snap: i === 2 ? 1 : 0, era: i, ballY: this.target.ballY, spotAmt: this.target.spotAmt, spinSpeed: ERA_SPIN[i], flare: ERA_FLARE[i] });
-      this.key.copy(KEY[i]); this.cone.copy(CONE[i]); this.scene.background.copy(BG[i]);
-      this.dancer.uniforms.uBody.value.copy(BODY[i]); this.dancer.uniforms.uRimCol.value.copy(RIM[i]);
-      this.stage.surround.visible = false;
-      Object.assign(this.post, POST); this.postDone = true;
-      this.rTitle.set(false, true);
-      this.showEra(i, true);
-      this.root.classList.toggle('now', i === 2);
-    } else if (this.entry > this.wordsAt) {
-      this.showEra(i, false);
-      this.root.classList.toggle('now', i === 2);
-    }
+    if (instant) { this.settle(); if (i >= 1) this.dropT = this.time - 4; return; }
+    if (i >= 1) this.drop();
+  }
+  settle() {
+    this.shatter.finish(); Object.assign(this.post, POST);
+    this.t0 = Math.min(this.t0, this.time - 4); this.landed = this.letters.length; this.deck.show(true);
+  }
+  hurry() {
+    if (this.step === 0 && this.time < this.t0 + 0.16 * this.letters.length + 0.8) { this.settle(); return true; }
+    return false;
+  }
+  drop() {
+    if (this.time < this.t0 + 1) this.settle();
+    this.dropT = this.time; this.ring = 0; this.punch = 1;
+    if (this.sound) { this.cine.impact(0, 1.4); this.padStop?.(1.5); this.padStop = null; }
+    if (!this.deck.playing) this.deck.play();
   }
 
   update(t, dt) {
-    const S = this.stage, U = this.silk.uniforms, v = this.v;
-    this.entry += dt;
-    const e = this.entry;
+    this.shatter.update(dt);
+    const D = this.deck; D.update(t, dt);
+    // the spectrum texture (also breathes a little when nothing plays, so the word is never dead)
+    const idle = D.playing ? 0 : 1;
+    for (let b = 0; b < 96; b++) this.barData[b * 4] = Math.min(255, (D.bars[b] + idle * (0.12 + 0.06 * Math.sin(t * 1.3 + b * 0.25))) * 255);
+    this.barTex.needsUpdate = true;
 
-    // ---- entry choreography (seam 6) ----
-    const skin = 1 - ease.glide(invLerp(0.9, 3.2, e));           // calfskin → lacquered floor
-    const rise = ease.glide(invLerp(0.3, 4.6, e));               // camera pulls up and tilts
-    const morph = ease.silk(invLerp(1.9, 5.2, e));               // silk lifts off the floor
-    const draw = ease.glide(invLerp(0.2, 1.4, e));               // the cream surround irises in to the floor's rim
-    if (e < 3.2) {
-      // the grade comes in with the pull-back, not with a dissolve
-      const k = ease.glide(invLerp(0.3, 3.0, e));
-      for (const key of Object.keys(POST_IN)) this.post[key] = lerp(POST_IN[key], POST[key], k);
-    } else if (!this.postDone) { Object.assign(this.post, POST); this.postDone = true; }
-    if (e < 7.5) {
-      this.rTitle.set(e > 2.9 && e < this.wordsAt - 0.2);
-      if (e > this.wordsAt) this.showEra(this.step, false);
+    // beat clock for the choreography: follows the track when one plays, else a steady count
+    if (D.playing) this.clock += dt * this.bpm / 60;
+    const beatN = Math.floor(this.clock) + 1, bp = D.playing ? this.clock % 1 : 1;
+    const beatHit = D.playing ? Math.pow(1 - (this.clock % 1), 5) : 0;
+    if (D.beatCount !== this.beatSeen) { this.beatSeen = D.beatCount; if (D.playing) { this.ring = 0; this.kick = 1; } }
+    this.ring += dt; this.kick *= Math.exp(-dt * 5); this.punch *= Math.exp(-dt * 3);
+    this.onAmt = lerp(this.onAmt ?? 0, D.playing ? 1 : 0.35, 1 - Math.exp(-dt * 3));
+    this.hue += dt * (0.02 + 0.06 * D.level);
+
+    // grade comes in as the shards clear
+    if (t < 1.4 && this.post.toneMap < 1) { const k = smooth(t / 1.4); this.post.toneMap = k; this.post.vignette = POST.vignette * k; this.post.grain = POST.grain * k; }
+    else if (t >= 1.4 && this.post.toneMap < 1) Object.assign(this.post, POST);
+    this.post.bloom = POST.bloom + 0.5 * this.kick * this.onAmt + 0.6 * this.punch;
+
+    // ---- the word: each letter slams in from behind the camera, then rides the beat ----
+    const n = this.letters.length;
+    this.letters.forEach((l, i) => {
+      const at = this.t0 + i * 0.16, k = clamp((t - at) / 0.55);
+      if (k >= 1 && i >= this.landed) { this.landed = i + 1; if (this.sound) { this.cine.impact(0, 0.45 + (i === n - 1 ? 0.5 : 0)); this.cine.tick(0, 90 + i * 22, 0.12); } }
+      const e = ease.land(k);
+      const m = l.mesh;
+      const wave = D.playing ? Math.pow(Math.max(0, Math.sin((this.clock - i * 0.12) * Math.PI)), 6) : 0;
+      m.position.set(l.home.x, l.home.y + wave * 0.5 + this.lift * (6 + i * 1.5), lerp(26 - WORD_Z, 0, e) - this.lift * (4 + i));
+      m.rotation.set(lerp(-1.2, 0, e) + this.lift * 0.4, 0, lerp((i - n / 2) * 0.3, 0, e) + Math.sin(t * 0.6 + i) * 0.015);
+      const U = l.u;
+      U.uOpacity.value = clamp(k * 3) * (1 - this.lift);
+      U.uOn.value = this.onAmt; U.uBeat.value = Math.max(this.kick, wave * 0.6); U.uHue.value = this.hue; U.uT.value = t;
+      U.uGlow.value = Math.exp(-Math.max(0, t - at - 0.5) * 3) * (k >= 1 ? 1 : 0);
+    });
+
+    // ---- floor, beams, sparks ----
+    const F = this.floorU; F.uT.value = t; F.uHue.value = this.hue; F.uOn.value = Math.max(this.onAmt, clamp((t - this.t0 - 0.6) / 1.2) * 0.35);
+    F.uRing.value = this.ring; F.uLight.value = this.light;
+    const beamOn = clamp((t - this.t0 - 0.9) / 1.5) * this.light;
+    this.beams.forEach((b, i) => {
+      const sw = D.playing ? Math.sin(this.clock * Math.PI * 0.5 + b.ph) : Math.sin(t * 0.4 + b.ph) * 0.5;
+      b.m.rotation.set(-0.32, 0, sw * 0.42 + (i - (N_BEAM - 1) / 2) * 0.05);
+      b.u.uI.value = beamOn * (0.16 + 0.22 * this.onAmt + 0.3 * this.kick * ((i + beatN) % 2));
+      b.u.uCol.value.set(RIMS[(i + Math.floor(this.clock / 2)) % RIMS.length]);
+    });
+    const SU = this.sparkU; SU.uT.value = t; SU.uKick.value = this.kick; SU.uOn.value = beamOn * (0.4 + 0.6 * this.onAmt); SU.uHue.value = this.hue;
+    SU.uPx.value = this.ctx.renderer.getPixelRatio() * this.ctx.size.h / 1080;
+
+    // ---- the dancers, all on the same count ----
+    const rise = ease.glide((t - this.t0 - 0.3) / 1.6);
+    for (const { d, rim } of this.dancers) {
+      d.pose(2, 0, beatN, bp, 0, (1 - rise) * 2.4);
+      const U = d.uniforms;
+      U.uClipY.value = rise < 0.999 ? 0.01 : -10;
+      U.uLight.value = this.light; U.uRim.value = 1.4 + 1.6 * beatHit * this.onAmt;
+      U.uRimCol.value.copy(rim);
     }
-    this.rTitle.update(dt); this.rEra.forEach((r) => r.update(dt));
 
-    // ---- era blend ----
-    v.era = damp(v.era, this.target.era, 1.6, dt);
-    v.ballY = damp(v.ballY, this.target.ballY, 1.25, dt);
-    v.spotAmt = damp(v.spotAmt, this.target.spotAmt, v.ballY < 6 ? 1.4 : 0.6, dt);
-    const ei = Math.round(this.target.era);
-    v.spinSpeed = damp(v.spinSpeed, ERA_SPIN[ei], 1.2, dt);
-    v.flare = damp(v.flare, ERA_FLARE[ei], 1.2, dt);
-    const kk = 1 - Math.exp(-1.5 * dt);
-    this.key.lerp(KEY[ei], kk); this.cone.lerp(CONE[ei], kk); this.scene.background.lerp(BG[ei], kk);
-    const D = this.dancer.uniforms;
-    D.uBody.value.lerp(BODY[ei], kk); D.uRimCol.value.lerp(RIM[ei], kk);
-    // NOW: the silk snaps to the floor at a steady rate (each ribbon's own move is the hard part)
-    const snapT = ei === 2 ? 1 : 0;
-    v.snap = v.snap < snapT ? Math.min(snapT, v.snap + dt * 1.3) : Math.max(snapT, v.snap - dt * 0.9);
-    this.scene.fog.color.copy(this.scene.background);
-    v.spin += dt * v.spinSpeed * (0.35 + 0.65 * morph);
-
-    // beat (95 BPM) only in NOW
-    const nowAmt = clamp(v.era - 1);
-    const bt = t * BPM / 60, beatN = Math.floor(bt), bp = bt - beatN;
-    const beat = Math.pow(1 - bp, 6) * nowAmt;
-    const hit = Math.pow(1 - bp, 5) * (beatN % 4 === 3 ? 1.6 : 1) * nowAmt;
-
-    // ---- uniforms ----
-    U.uTime.value = t; U.uMorph.value = morph; U.uSpin.value = v.spin; U.uFlare.value = v.flare * (0.94 + beat * 0.06);
-    U.uEra.value = v.era; U.uLight.value = v.light; U.uKeyCol.value.copy(this.key);
-    U.uOpacity.value = clamp(invLerp(1.8, 3.0, e));
-    U.uSnap.value = v.snap; U.uBeat.value = beat;
-    D.uKeyCol.value.copy(this.key); D.uLight.value = v.light;
-    // the dancer rises out of the silk's waistband as the skirt lifts; its reflection fades out in NOW,
-    // where the camera is too low for a floor mirror to read
-    const sink = (1 - ease.glide(invLerp(2.9, 5.0, e))) * 2.0;
-    D.uOpacity.value = 1; D.uClipY.value = sink > 0.01 ? 2.25 : -10; D.uMirror.value = (1 - nowAmt) * clamp(1 - sink);
-    this.dancer.bellU.uTime.value = t;
-    const F = S.floorU;
-    F.uSkin.value = skin; F.uMottle.value = ease.glide(invLerp(0.6, 2.4, e)); F.uEra.value = v.era;
-    // an iris, not a dissolve: black closes in from the frame's edges and the cream inside stays cream,
-    // so the hall never passes through a flat grey (it starts just past the frame's corners, ~8.2 units)
-    S.surU.uR.value = lerp(11, FLOOR_R * 1.01, draw); S.surU.uSoft.value = lerp(2.5, 0.25, draw);
-    S.surU.uAmt.value = clamp(skin * 1.4);
-    S.surround.visible = skin > 0.001; F.uTime.value = t; F.uLight.value = v.light; F.uBeat.value = beat;
-    F.uSpotAmt.value = v.spotAmt * this.spotKeep; F.uKeyCol.value.copy(this.key);
-    F.uBeatN.value = beatN; F.uBeatPh.value = bp; F.uGrid.value = v.snap * v.light;
-    S.coneU.uOpacity.value = (1 - skin) * v.light * (1 - 0.45 * clamp(v.era - 1)); S.coneU.uCol.value.copy(this.cone);
-    S.dustU.uTime.value = t; S.dustU.uOpacity.value = (1 - skin) * v.light;
-    const px = this.ctx.renderer.getPixelRatio() * this.h / 1080;
-    S.dustU.uPx.value = px; S.glintU.uPx.value = px; this.liftU.uPx.value = px; this.dancer.bellU.uPx.value = px;
-    S.glintU.uTime.value = t; S.glintU.uAmt.value = clamp(v.spotAmt * 1.2) * v.light;
-    S.beamU.uAmt.value = v.spotAmt * this.spotKeep * v.light * (1 - 0.5 * nowAmt);
-    S.ball.position.y = v.ballY + Math.sin(t * 0.6) * 0.03;
-    S.ballMesh.rotation.y = v.spin * 0.35;
-    S.updateSpots(t, v.spin * 0.35, v.spotAmt * this.spotKeep);
-
-    // ---- camera: straight down at the drumhead → three-quarter view with a slow orbit ----
-    // NOW drops low, close to the floor, looking up at the dancer, and hits on the beat
-    const elev = lerp(Math.PI / 2 - 0.0008, THREE.MathUtils.degToRad(lerp(15, 3.5, nowAmt)), rise);
-    const dist = lerp(this.H0 || 11, lerp(11.6, 9.9, nowAmt) - hit * 0.4, rise);
-    const az = 0.15 * Math.sin(t * 0.07) + rise * (0.22 + t * 0.018);
-    const ty = lerp(0, lerp(1.95, 1.75, nowAmt), rise);
-    this.dancer.pose(v.era, v.spin, beatN, bp, az, sink);
-    const fov = 40 - 2.6 * hit;
-    if (Math.abs(this.camera.fov - fov) > 1e-4) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    // ---- camera: a slow drift, a punch on the drop and a nudge on each beat ----
     const cam = this.camera;
-    cam.position.set(Math.sin(az) * Math.cos(elev) * dist, ty + Math.sin(elev) * dist, Math.cos(az) * Math.cos(elev) * dist);
-    // breathing drift so the frame is never dead still
-    cam.position.y += Math.sin(t * 0.21) * 0.04 * rise + hit * 0.04;
-    this._look.set(0, ty, 0);
-    cam.up.set(0, 1, 0);
-    cam.lookAt(this._look);
-    // put the dancer right of centre once the words arrive on the left
-    const off = -0.27 * this.w * rise;
-    if (Math.abs(off) > 0.5) cam.setViewOffset(this.w, this.h, off, 0, this.w, this.h);
-    else cam.clearViewOffset();
+    const az = Math.sin(t * 0.11) * 0.06;
+    cam.position.set(Math.sin(az) * 18, 3.4 + Math.sin(t * 0.23) * 0.15, Math.cos(az) * 18 - this.punch * 1.5);
+    this._look.set(0, 5.2, 0); cam.lookAt(this._look);
+    const fov = 40 - 1.2 * this.kick * this.onAmt - 3 * this.punch;
+    if (Math.abs(cam.fov - fov) > 1e-3) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
 
   async leave() {
     this.leaving = true;
-    this.root.classList.add('out');
-    this.rTitle.set(false); this.showEra(-1, false);
-    // freeze where the spots are now; from NOW, use tiles of the light grid; otherwise a ring on the floor
-    const sp = this.stage.spots;
-    let any = 0; for (const s of sp) any += s.a;
-    const fromGrid = this.v.snap > 0.5;
-    for (let i = 0; i < SPOTS; i++) {
-      if (fromGrid) {
-        const a = i * 2.39996, r = 0.55 + 2.45 * Math.sqrt((i + 0.5) / SPOTS);
-        this.liftPos[i * 3] = Math.round(Math.cos(a) * r / 0.32) * 0.32; this.liftPos[i * 3 + 2] = Math.round(Math.sin(a) * r / 0.32) * 0.32;
-        this.liftA[i] = 0.85;
-      } else if (any > 0.5) { this.liftPos[i * 3] = sp[i].pos.x; this.liftPos[i * 3 + 2] = sp[i].pos.z; this.liftA[i] = clamp(sp[i].a); }
-      else { const a = (i / SPOTS) * Math.PI * 2; this.liftPos[i * 3] = Math.cos(a) * 2.2; this.liftPos[i * 3 + 2] = Math.sin(a) * 2.2; this.liftA[i] = 0.8; }
-      this.liftPos[i * 3 + 1] = 0.02;
+    this.deck.show(false);
+    this.el.classList.add('dn-out');
+    this.deck.stop(1.2);
+    if (this.sound) { this.cine.whoosh(0, 1.1, -0.6, 0.8, 0.4); this.padStop?.(0.8); this.padStop = null; }
+    await this.ctx.anim(1.2, (k) => { this.lift = k; this.light = lerp(1, 0.25, k); }, ease.silk);
+    // hand the lights over: each dancer's head and hands, then the brightest floor rings
+    const spots = [], cam = this.camera; cam.updateMatrixWorld();
+    for (const { d } of this.dancers) {
+      d.group.updateMatrixWorld(true);
+      d.group.traverse((o) => { if (spots.length < 40 && o.isMesh && o.parent === d.group && Math.random() < 0.25) { o.getWorldPosition(this._v).project(cam); if (Math.abs(this._v.x) < 1.1 && Math.abs(this._v.y) < 1.1) spots.push({ x: this._v.x, y: this._v.y, a: 0.9 }); } });
     }
-    const base = this.liftPos.slice();
-    this.lift.geometry.attributes.aA.needsUpdate = true;
-    this.lift.visible = true;
-    const v0 = this.v.light;
-    await this.ctx.anim(1.4, (p) => {
-      const q = ease.glide(p);
-      this.v.light = lerp(v0, 0.16, q);
-      this.spotKeep = 1 - clamp(p * 2.5);
-      this.liftU.uAmt.value = clamp(p * 4);
-      for (let i = 0; i < SPOTS; i++) {
-        const k = ease.glide(clamp((p - 0.1 - (i % 5) * 0.04) / 0.75));
-        this.liftPos[i * 3 + 1] = base[i * 3 + 1] + k * (0.9 + (i % 7) * 0.12);
-        this.liftPos[i * 3] = base[i * 3] * (1 + k * 0.08);
-        this.liftPos[i * 3 + 2] = base[i * 3 + 2] * (1 + k * 0.08);
-      }
-      this.lift.geometry.attributes.position.needsUpdate = true;
-    }, ease.linear);
-    // hand over the lanterns-to-be in normalised device coordinates
-    const spots = [];
-    for (let i = 0; i < SPOTS; i++) {
-      this._v.set(this.liftPos[i * 3], this.liftPos[i * 3 + 1], this.liftPos[i * 3 + 2]).project(this.camera);
-      if (Math.abs(this._v.x) < 1.2 && Math.abs(this._v.y) < 1.2) spots.push({ x: this._v.x, y: this._v.y, a: this.liftA[i] });
+    for (let i = 0; spots.length < 24 && i < 40; i++) {
+      const a = i * 2.39996, r = 2 + 9 * Math.sqrt((i + 0.5) / 40);
+      this._v.set(Math.cos(a) * r, 0.05, Math.sin(a) * r * 0.6 - 1).project(cam);
+      if (Math.abs(this._v.x) < 1.1 && Math.abs(this._v.y) < 1.1) spots.push({ x: this._v.x, y: this._v.y, a: 0.7 });
     }
     return { spots };
   }
 
   exit() {
-    this.leaving = false; this.v.light = 1; this.spotKeep = 1;
-    this.liftU.uAmt.value = 0; this.lift.visible = false;
-    this.camera.clearViewOffset();
-    this.camera.fov = 40; this.camera.updateProjectionMatrix();
+    this.deck.stop(0.6); this.deck.show(false);
+    this.padStop?.(0.6); this.padStop = null;
+    if (this.sound) this.ctx.audio.fade('dance-fx', 0, 0.8);
+    this.el.style.display = 'none';
+    this.leaving = false; this.lift = 0; this.light = 1;
     Object.assign(this.post, POST);
+    this.camera.fov = 40; this.camera.updateProjectionMatrix();
   }
 
-  resize(w, h) { this.w = w; this.h = h; super.resize(w, h); }
+  resize(w, h) { this.w = w; this.h = h; super.resize(w, h); if (this.letters) this.layout(); this.shatter?.fit(); }
 }
