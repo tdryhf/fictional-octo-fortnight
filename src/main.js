@@ -310,7 +310,7 @@ class Show {
     this.busy = true; this.busySince = performance.now();
     try {
       // a leave() that never resolves can't hold the show: after 3 s, hand over the frame as it stands
-      const state = await Promise.race([this.cur.leave(), new Promise((r) => setTimeout(() => r(null), 3000))]);
+      const state = await Promise.race([this.cur.leave(), this.showDelay(3)]);
       const { tex, raw } = this.capture();
       const prevId = this.cur.constructor.id;
       this.cur.exit(); this.cur.el.style.display = 'none';
@@ -321,6 +321,16 @@ class Show {
       this.fault(e);
     }
     this.busy = false;
+  }
+  /** Resolves after `s` seconds of show time (slow frames slow the show clock, so a long seam on a slow laptop
+   *  is never cut short), or after 10 s of wall time if frames stop altogether. */
+  showDelay(s) {
+    const t0 = this.time;
+    return new Promise((r) => {
+      const wall = setTimeout(() => r(null), 10000);
+      const chk = () => { if (this.time - t0 >= s) { clearTimeout(wall); r(null); } else requestAnimationFrame(chk); };
+      requestAnimationFrame(chk);
+    });
   }
   /** Instant jump (back, number keys): no hand-off animation. */
   jump(i, atEnd = false) {
