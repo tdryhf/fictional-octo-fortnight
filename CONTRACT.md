@@ -60,8 +60,9 @@ A backdrop section with no images listed in `content.backdrops` is skipped autom
 4. **Thought → Skit 1 → backdrops → Band → Skit 2 → backdrops → Dance**: each incoming section breaks the previous slide's last frame
    (`from.tex`) into 3D glass shards with `_shared/shatter.js` (skits: explode outward; backdrops: peel toward the camera; band:
    implode into the singularity; dance: burst). On a dev jump (`from.tex` null) each section starts on its own.
-   Exceptions (Dec 11): **Band → Skit 2**: the band ends on one star that stretches into a vertical string of light and becomes
-   the PAST | PRESENT divider. **Backdrops**: after the peel, each picture drops in from above on two fly lines with a pulley
+   Exceptions (Dec 11): **Band → Skit 2**: the band's last frame is sucked down a 3D vortex into one hot star
+   (`_shared/exits.js`), and Skit 2 (`src/sections/skit2/`, rule cards stamped OUTDATED flipping to new roles) takes it.
+   **Dance → Thank you**: the dance burns away from the floor up into rising embers. **Backdrops**: after the peel, each picture drops in from above on two fly lines with a pulley
    sound and the one before is hauled up (stage scenery), not a glass-card fly-in.
 7. **Dance → Thank you** (task 4): the word lifts away; the dancers' and floor's light points (`leave()` returns `{ spots }` in NDC) become rising sky lanterns.
 8. **Thank you → Anthem** (task 4): the lanterns gather into the 24 spokes of the Ashoka Chakra; the tricolour unfurls behind it.
