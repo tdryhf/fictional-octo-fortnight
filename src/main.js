@@ -281,8 +281,8 @@ class Show {
   }
 
   async next() {
-    // a hand-off that never finished must not leave the clicker dead: after 6 s, move on without it
-    if (this.busy && performance.now() - (this.busySince || 0) > 6000) {
+    // a hand-off that never finished must not leave the clicker dead: after 10 s, move on without it
+    if (this.busy && performance.now() - (this.busySince || 0) > 10000) {
       console.error('hand-off stuck, moving on'); this.busy = false; cancelAll(); this.jump(this.usable(Math.min(this.idx + 1, this.sections.length - 1))); return;
     }
     if (this.busy || !this.cur) return;
