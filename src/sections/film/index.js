@@ -9,6 +9,7 @@ import { Section } from '../../core/section.js';
 import { ease, clamp, smooth, invLerp, lerp, rng } from '../../core/util.js';
 import { Plate, Sfx, SHOT, url, cover, fsQuad, VERT_FS, busUp } from '../title/lib.js';
 import './film.css';
+import { Banner } from './banner.js';
 
 // seam timeline (seconds from the click)
 const SEAM = {
@@ -252,15 +253,36 @@ export default class Film extends Section {
     this.U.tStill.value = this.still;
     this.prevCopy = null;
     this._v = new THREE.Vector3();
+
+    // the CLASS 8-I banner that unrolls over the last factory shot (optional: the film never depends on it)
+    try { this.banner = new Banner(this.scene); } catch (e) { console.warn('banner off', e); this.banner = null; }
   }
 
-  async load() { await Promise.all([this.plate.ready, this.sfx.load({ blade: 'media/film/seam-blade.mp3' })]); }
+  async load() {
+    const b = this.banner ? this.banner.load().catch((e) => { console.warn('banner off', e); this.banner = null; }) : null;
+    await Promise.all([this.plate.ready, this.sfx.load({ blade: 'media/film/seam-blade.mp3' }), b]);
+  }
+
+  /** Where the film is, in its own seconds: the video's clock live, the show's clock in screenshot mode. */
+  filmTime(t) {
+    if (!this.filmStarted) return -1;
+    return SHOT ? t - this.filmT0 : this.plate.video.currentTime;
+  }
+
+  bannerTick(t) {
+    if (!this.banner) return;
+    try {
+      const fade = this.U.uFade.value * (1 - this.U.uStill.value) * (this.leaving ? 0 : 1);
+      this.banner.update(this.filmTime(t), t, fade);
+    } catch (e) { console.warn('banner off', e); try { this.banner.hide(); } catch (_) { /* */ } this.banner = null; }
+  }
 
   resize(w, h) {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.U.uAsp.value = w / h;
     this.U.uPx.value = this.ctx.renderer.getPixelRatio() * h / 1080 * 1.6;
     cover(this.plate.aspect, w / h, this.U.uFilmCover.value);
+    try { this.banner?.layout(w / h); } catch (e) { this.banner = null; }
   }
 
   /** Keep our own copy of the title frame: the shared capture is reused at the next hand-off. */
@@ -371,6 +393,7 @@ export default class Film extends Section {
     const U = this.U; U.uTime.value = t;
     if (this.seamT !== null) { this.seamT += dt; this.seam(this.seamT); }
     if (this.filmStarted) this.plate.seek(t - this.filmT0);
+    this.bannerTick(t);
     if (SHOT && this.filmStarted && t - this.filmT0 >= this.plate.duration - 0.05 && this.plate.duration) this.ended = true;
     if (this.ended && this.seamT === null && !this.leaving) {
       // held last frame: never dead-still, a slow breath in
@@ -394,6 +417,7 @@ export default class Film extends Section {
   }
 
   exit() {
+    try { this.banner?.hide(); } catch (e) { /* */ }
     this.ctx.audio.fade('film', 0, 1.0);
     this.ctx.audio.fade('film-fx', 0, 1.0);
     this.sfx.stopAll(1.0);
