@@ -48,5 +48,8 @@ const build = await page.evaluate(() => document.querySelector('meta[name=build]
 fs.writeFileSync(path.join(OUT, 'manifest.js'),
   `// Written by tools/stills.mjs: the backup still of every slide and step, in show order.\n` +
   `window.STILLS = ${JSON.stringify({ build, size: [W, H], list }, null, 1)};\n`);
+// a slide that left the show must not leave its old still behind (the PDF and the stills player read this folder)
+const keep = new Set(list.map((l) => path.basename(l.src)));
+for (const f of fs.readdirSync(OUT)) if (f.endsWith('.jpg') && !keep.has(f)) { fs.unlinkSync(path.join(OUT, f)); console.log('removed old', f); }
 console.log('done', list.length, 'stills');
 await browser.close();
