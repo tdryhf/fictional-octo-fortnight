@@ -15,6 +15,10 @@
 //            glides to sit above the text. Page by page the light shifts from warm bronze (past) to
 //            clear daylight blue (future).
 //   last     after the last word, a line of light draws and the author is credited under it.
+//   polish  calm layers that carry the look without competing with the words: a fan of soft light
+//           rays behind the mark, a thin horizon of light under the text with a glint that travels
+//           along it, hairline corner marks that frame the screen like a film title, and a slow
+//           sheen of light that passes across the finished quote every few seconds.
 // Text is DOM (razor-sharp on a projector, never bloomed); the depth, light and the mark are WebGL.
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
@@ -127,6 +131,38 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+const PLANE_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }';
+
+// soft rays fanning up and out from behind the quotation mark (kept off the text below it)
+const RAYS_FS = /* glsl */`
+uniform float uT, uOn; uniform vec3 uCol; varying vec2 vUv;
+void main(){
+  vec2 p = (vUv - 0.5)*8.0; float r = length(p), a = atan(p.y, p.x);
+  float s = sin(a*7.0 + uT*0.11)*0.5 + sin(a*13.0 - uT*0.07)*0.3 + sin(a*3.0 + uT*0.05)*0.2;
+  float rays = smoothstep(0.15, 0.95, s*0.5 + 0.5);
+  float fall = exp(-r*0.85)*smoothstep(0.25, 0.9, r)*smoothstep(4.0, 2.0, r);
+  float up = pow(clamp(p.y/max(r, 1e-3)*0.5 + 0.5, 0.0, 1.0), 2.4);   // strongest straight up, gone below
+  gl_FragColor = vec4(uCol*rays*fall*up*uOn*0.3, 1.0);
+}`;
+
+// a thin horizon of light: hairline core, soft glow, a glint that travels along it
+const HORIZON_FS = /* glsl */`
+uniform float uT, uOn, uGlint; uniform vec3 uCol; varying vec2 vUv;
+void main(){
+  float v = (vUv.y - 0.5)*6.0, u = vUv.x;
+  float ends = smoothstep(0.0, 0.32, u)*smoothstep(1.0, 0.68, u);
+  float core = exp(-abs(v)*90.0), glow = exp(-abs(v)*7.0)*0.16, haze = exp(-abs(v)*1.6)*0.035;
+  float g = exp(-pow((u - uGlint)*7.0, 2.0));
+  float line = (core*(0.55 + 1.3*g) + glow*(0.6 + 1.6*g) + haze)*ends;
+  gl_FragColor = vec4(uCol*line*uOn, 1.0);
+}`;
+
+/** The palette's bright colour at a point on the past (0) to future (1) journey. */
+const PAST_HI = new THREE.Color(1.0, 0.64, 0.32), MID_HI = new THREE.Color(1.0, 0.56, 0.5), FUT_HI = new THREE.Color(0.48, 0.74, 1.0);
+function hiAt(m, out) { return out.copy(PAST_HI).lerp(MID_HI, smooth(m / 0.55)).lerp(FUT_HI, smooth((m - 0.45) / 0.55)); }
+const SHEEN_TXT = [[248, 242, 230], [255, 214, 150]], SHEEN_EM = [[255, 213, 154], [255, 246, 228]];   // [base, lit]
+const SHEEN = { every: 9, pass: 2.2, width: 0.13 };   // a sheen crosses the finished quote every 9 s
+
 export default class Thought extends Section {
   static id = 'thought';
   static title = 'Thought of the Day';
@@ -153,10 +189,11 @@ export default class Thought extends Section {
       <div class="qd-head">${esc(kicker)}</div>
       <div class="qd-body"><p class="qd-quote"></p>
         <div class="qd-by"><i class="qd-rule"></i><div class="qd-name">${esc(c.author || '')}</div>${c.role ? `<div class="qd-role">${esc(c.role)}</div>` : ''}</div></div>
-      <div class="qd-count"></div></div>`;
+      <div class="qd-count"></div>
+      <div class="qd-frame"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div></div>`;
     const $ = (s) => this.el.querySelector(s);
     this.dom = { root: $('.qd'), cover: $('.qd-cover'), ck: $('.qd-ck'), t1: $('.qd-t1'), head: $('.qd-head'), body: $('.qd-body'), quote: $('.qd-quote'),
-      by: $('.qd-by'), rule: $('.qd-rule'), name: $('.qd-name'), role: $('.qd-role'), count: $('.qd-count') };
+      by: $('.qd-by'), rule: $('.qd-rule'), name: $('.qd-name'), role: $('.qd-role'), count: $('.qd-count'), frame: $('.qd-frame') };
     this.titleL = [...this.el.querySelectorAll('.qd-li')].map((el, k) => ({ el, d: k * 0.055 }));
     this.hasAuthor = !!(c.author || c.role);
     this.time = 0;
@@ -195,6 +232,22 @@ export default class Thought extends Section {
           gl_FragColor = vec4(c*a*0.55, 1.0); }`,
     }));
     motes.frustumCulled = false; S.add(motes);
+
+    // ---- light rays behind the mark, and a horizon of light under the text
+    this.hiCol = new THREE.Color();
+    this.raysU = { uT: this.fieldU.uT, uOn: { value: 0 }, uCol: { value: new THREE.Color() } };
+    this.rays = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShaderMaterial({
+      uniforms: this.raysU, vertexShader: PLANE_VS, fragmentShader: RAYS_FS,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    }));
+    this.rays.frustumCulled = false; S.add(this.rays);
+    this.horizonU = { uT: this.fieldU.uT, uOn: { value: 0 }, uGlint: { value: 0.5 }, uCol: { value: new THREE.Color() } };
+    this.horizon = new THREE.Mesh(new THREE.PlaneGeometry(40, 6), new THREE.ShaderMaterial({
+      uniforms: this.horizonU, vertexShader: PLANE_VS, fragmentShader: HORIZON_FS,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    }));
+    this.horizon.position.z = -8; this.horizon.frustumCulled = false; S.add(this.horizon);
+    this.horizonY = 0.8; this.horizonYGoal = 0.8;     // screen height (0 top .. 1 bottom) of the line
 
     // ---- the quotation mark: two sculpted, polished commas
     this.markMat = new THREE.MeshPhysicalMaterial({ color: 0xc8955a, metalness: 1, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.06, emissive: 0x2a1404, emissiveIntensity: 1 });
@@ -240,6 +293,7 @@ export default class Thought extends Section {
     this.dom.quote.innerHTML = ''; this.setCount(-1);
     this.mix = 0; this.mixGoal = 0;
     this.anchorTo(this.dom.ck, 'title');
+    this.page = -1; this.placeHorizon(); this.horizonY = this.horizonYGoal;
     this.markPos.copy(this.markGoal).add(new THREE.Vector3(0, -0.6, -3));
     this.camPush = 0;
     if (this.sound) {
@@ -258,6 +312,8 @@ export default class Thought extends Section {
       this.tTitle = t - 30; this.tTitleOut = i >= 1 ? t - 30 : Infinity;
       if (i >= 1) { this.showPage(i - 1, t - 30); } else { this.page = -1; this.dom.quote.innerHTML = ''; this.setCount(-1); this.anchorTo(this.dom.ck, 'title'); this.tAuthor = Infinity; }
       this.mix = this.mixGoal = this.mixFor(i);
+      if (i === 0) this.placeHorizon();
+      this.horizonY = this.horizonYGoal;
       this.markPos.copy(this.markGoal);
       this.stepT = t - 30;
       return;
@@ -283,7 +339,7 @@ export default class Thought extends Section {
     const q = this.dom.quote;
     q.innerHTML = wordsHtml(text);
     q.dataset.size = baseSize(text.replace(/\*/g, ''));
-    this.words = [...q.querySelectorAll('.qd-w')].map((el) => ({ el, inner: el.firstChild, d: 0, done: false }));
+    this.words = [...q.querySelectorAll('.qd-w')].map((el) => ({ el, inner: el.firstChild, d: 0, em: el.classList.contains('em') }));
     this.tPage = t0;
     this.isLast = k === this.pages.length - 1;
     this.tAuthor = Infinity;
@@ -309,10 +365,13 @@ export default class Thought extends Section {
       if (y > top + 4) { line++; top = y; inLine = 0; }
       w.d = line * 0.24 + inLine * 0.045; inLine++;
     }
+    const qw = q.offsetWidth || 1, qh = q.offsetHeight || 1;
+    for (const w of this.words) w.x = (w.el.offsetLeft + w.el.offsetWidth / 2) / qw + 0.18 * (w.el.offsetTop / qh);
     const last = this.words[this.words.length - 1];
     this.revealEnd = this.tPage + (last ? last.d : 0) + 0.95;
     this.tAuthor = this.isLast && this.hasAuthor ? this.revealEnd + 0.25 : Infinity;
     this.anchorTo(q, 'quote');
+    this.placeHorizon();
     this.needLayout = false;
   }
 
@@ -332,6 +391,17 @@ export default class Thought extends Section {
     const dir = v.sub(cam.position).normalize();
     const k = (MARK_Z - cam.position.z) / dir.z;
     this.markGoal.copy(cam.position).addScaledVector(dir, k);
+  }
+
+  /** The horizon sits a little under whatever text is on screen, never through it. */
+  placeHorizon() {
+    const H = window.innerHeight || this.ctx.size.h;
+    const els = this.page >= 0 ? [this.dom.quote, ...(this.isLast && this.hasAuthor ? [this.dom.by] : [])] : [this.dom.cover];
+    let bottom = 0;
+    for (const el of els) { const r = el.getBoundingClientRect(); if (r.height) bottom = Math.max(bottom, r.bottom); }
+    // the author block is hidden until it draws in, but it still takes its space
+    if (this.page >= 0 && this.isLast && this.hasAuthor) bottom += this.dom.by.offsetHeight ? 0 : H * 0.12;
+    this.horizonYGoal = bottom ? clamp(bottom / H + 0.075, 0.72, 0.93) : 0.8;
   }
 
   setCount(k) {
@@ -389,6 +459,21 @@ export default class Thought extends Section {
       this._settled = true; this._settledPage = this.page;
     }
     if (t < this.revealEnd) this._settled = false;
+    // a slow sheen of light passes across the finished words
+    const since = t - this.revealEnd - 0.6;
+    if (this.page >= 0 && since > 0 && o < 1) {
+      const ph = since % SHEEN.every, s = -0.35 + (ph / SHEEN.pass) * 1.9;
+      const live = ph < SHEEN.pass;
+      if (live || this._sheenOn) {
+        for (const w of this.words) {
+          const g = live ? Math.exp(-((((w.x || 0) - s) / SHEEN.width) ** 2)) : 0;
+          // the light tints each word toward warm gold as it passes (no glow box: the word masks clip shadows)
+          const [b, h] = w.em ? SHEEN_EM : SHEEN_TXT;
+          w.inner.style.color = g > 0.01 ? `rgb(${b.map((c, j) => Math.round(lerp(c, h[j], g))).join(', ')})` : '';
+        }
+        this._sheenOn = live;
+      }
+    } else if (this._sheenOn) { for (const w of this.words) w.inner.style.color = ''; this._sheenOn = false; }
     D.count.style.opacity = (smooth(clamp((t - this.tPage) / 0.6)) * (1 - o) * 0.75).toFixed(3);
 
     // ---- DOM: the author
@@ -405,6 +490,11 @@ export default class Thought extends Section {
     } else this._authorSnd = false;
     D.by.style.opacity = (1 - o).toFixed(3);
 
+    // ---- DOM: hairline corner marks frame the screen like a film title
+    const fk = ease.silk(clamp((t - this.tTitle - 0.2) / 1.4));
+    D.frame.style.opacity = (fk * 0.6).toFixed(3);
+    D.frame.style.setProperty('--fk', fk.toFixed(3));
+
     // ---- light: past (bronze) to future (daylight blue)
     this.mix = damp(this.mix, this.mixGoal, 1.1, dt || 0);
     this.fieldU.uMix.value = this.mix; this.motesU.uMix.value = this.mix;
@@ -413,6 +503,8 @@ export default class Thought extends Section {
     this.markMat.color.copy(this.pastCol).lerp(this.midCol, ma).lerp(this.futCol, mb);
     this.markMat.emissive.copy(this.pastEm).lerp(this.midEm, ma).lerp(this.futEm, mb);
     this.rim.color.setRGB(lerp(1, 0.7, this.mix), lerp(0.84, 0.88, this.mix), lerp(0.6, 1, this.mix));
+    hiAt(this.mix, this.hiCol);
+    this.raysU.uCol.value.copy(this.hiCol); this.horizonU.uCol.value.copy(this.hiCol);
 
     // ---- the mark: floats in, glides to its anchor, turns slowly; glints sweep across it
     const appear = ease.silk(clamp((t - this.tTitle + 0.6) / 1.6));
@@ -425,6 +517,16 @@ export default class Thought extends Section {
     this.mark.scale.setScalar(damp(this.mark.scale.x || sc, sc, 4, dt || 1));
     this.mark.rotation.set(Math.sin(t * 0.31) * 0.12, Math.sin(t * 0.23) * 0.38 + (1 - appear) * 1.6, Math.sin(t * 0.17) * 0.04);
     this.mark.visible = appear > 0.001;
+    // rays sit just behind the mark and breathe with it
+    this.rays.position.set(this.markPos.x, this.markPos.y + 0.15, MARK_Z - 1.2);
+    this.rays.scale.setScalar(0.6 + this.mark.scale.x * 1.6);
+    this.raysU.uOn.value = appear * (0.85 + 0.15 * Math.sin(t * 0.6));
+    // the horizon: slides to sit under the text, a glint drifts slowly from side to side
+    this.horizonY = damp(this.horizonY, this.horizonYGoal, 3, dt || 0);
+    const halfH = (10 - this.horizon.position.z) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.horizon.position.y = -(this.horizonY * 2 - 1) * halfH;
+    this.horizonU.uGlint.value = 0.5 + Math.sin(t * 0.21) * 0.22;
+    this.horizonU.uOn.value = ease.silk(clamp((t - this.tTitle - 0.4) / 1.8)) * (0.9 + 0.1 * Math.sin(t * 0.47));
     this.rim.position.set(this.markPos.x + Math.sin(t * 0.5) * 3.2, this.markPos.y + 0.8, this.markPos.z + 2.2 + Math.cos(t * 0.5) * 1.2);
 
     // ---- camera: always drifting a little

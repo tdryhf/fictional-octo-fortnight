@@ -39,4 +39,12 @@
 /* ---- page counter (only when the quote runs to more than one page) */
 .qd-count { position: absolute; right: 4.5vw; bottom: 5.5vh; font: 400 1.9vh var(--mono); letter-spacing: .3em; color: #e9dfcc; opacity: 0; }
 
-.qd.out .qd-cover, .qd.out .qd-head, .qd.out .qd-body, .qd.out .qd-count { opacity: 0 !important; transition: opacity .35s ease-in; }
+/* ---- hairline corner marks (a film-title frame); --fk 0..1 draws them in from each corner */
+.qd-frame { position: absolute; inset: 4.2vh 3vw; opacity: 0; --fk: 0; }
+.qd-frame i { position: absolute; width: 3.4vh; height: 3.4vh; transform: scale(var(--fk)); border: 0 solid rgba(240, 222, 190, .75); }
+.qd-frame .tl { left: 0; top: 0; border-width: 1px 0 0 1px; transform-origin: 0 0; }
+.qd-frame .tr { right: 0; top: 0; border-width: 1px 1px 0 0; transform-origin: 100% 0; }
+.qd-frame .bl { left: 0; bottom: 0; border-width: 0 0 1px 1px; transform-origin: 0 100%; }
+.qd-frame .br { right: 0; bottom: 0; border-width: 0 1px 1px 0; transform-origin: 100% 100%; }
+
+.qd.out .qd-frame, .qd.out .qd-cover, .qd.out .qd-head, .qd.out .qd-body, .qd.out .qd-count { opacity: 0 !important; transition: opacity .35s ease-in; }
