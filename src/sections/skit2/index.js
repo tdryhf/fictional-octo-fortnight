@@ -449,9 +449,14 @@ export default class Skit2 extends Section {
     this.sheen.position.x = Math.sin(t * 0.45) * 4.2;
     this.sheen.material.opacity = smooth(invLerp(1.2, 2.2, et)) * 0.22 * (1 - winS);
 
-    // camera: never still, a slow drift; a touch closer once the new roles are up; push on leave
+    // camera: never still, a slow drift; a touch closer once the new roles are up; push on leave.
+    // Each stamp lands with a small, quickly dying jolt, so the click is felt as well as seen.
+    let shake = 0;
+    for (let k = 0; k < FLIP_ORDER.length; k++) { const age = sw - 0.3 - k * 0.22; if (age > 0 && age < 0.3) shake += (1 - age / 0.3) * 0.05; }
+    { const age = et - 0.75; if (age > 0 && age < 0.35) shake += (1 - age / 0.35) * 0.04; }   // the hero landing
     const cam = this.camera;
-    cam.position.set(Math.sin(t * 0.13) * 0.35, Math.cos(t * 0.11) * 0.15, 10.4 - smooth(invLerp(0, 0.9, et)) * 0.4 - winS * 0.25 - this.push);
+    cam.position.set(Math.sin(t * 0.13) * 0.35 + Math.sin(t * 61) * shake, Math.cos(t * 0.11) * 0.15 + Math.cos(t * 47) * shake,
+      10.4 - smooth(invLerp(0, 0.9, et)) * 0.4 - winS * 0.25 - this.push);
     cam.lookAt(0, 0.05, 0);
   }
 
