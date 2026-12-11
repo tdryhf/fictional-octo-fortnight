@@ -501,8 +501,8 @@ export default class Band extends Section {
     this.deck.stop(1.2);
     if (this.sound) { this.cine.whoosh(0, 1.1, -0.6, 0.8, 0.35); this.padStop?.(0.8); this.padStop = null; }
     // no dim to black: the whole stage swirls down a funnel into one hot star (Skit 2 takes that star)
-    await this.vortex.play(this, { dur: 1.55, color: '#ff5a3c' });
-    return { point: [0.5, 0.5], color: '#ff5a3c' };
+    await this.vortex.play(this, { dur: 1.2, color: '#e9c48a' });
+    return { point: [0.5, 0.5], color: '#e9c48a' };
   }
 
   exit() {

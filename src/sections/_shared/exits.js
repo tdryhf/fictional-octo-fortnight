@@ -4,7 +4,8 @@
 //
 //   Vortex  the whole picture is a rubber sheet that gets sucked into a whirlpool: it swirls,
 //           sinks into a deep funnel (real depth, real perspective) and collapses into one hot
-//           star in the centre. Ends: one bright star, centred, on black. (Band -> Skit 2)
+//           warm point in the centre, all toned bronze. Ends: one warm point, centred, on black.
+//           (Band -> Skit 2)
 //   Embers  the picture burns away from its dark parts first; the burning edge glows gold and each
 //           burnt bit lifts off as an ember that rises and drifts through depth toward the camera.
 //           Ends: a sparse field of gold embers drifting up on black. (Dance -> Thank you)
@@ -63,22 +64,24 @@ const VORTEX_FS = /* glsl */`
 uniform sampler2D tPrev; uniform float uK, uAspect; uniform vec3 uCol;
 varying vec2 vUv; varying float vSpin; varying float vR;
 void main(){
-  // chromatic smear along the spin: the colours separate as the picture is wound in
-  vec2 c = vUv - 0.5; vec2 t = vec2(-c.y, c.x)*0.035*vSpin;
-  vec3 col = vec3(texture2D(tPrev, vUv + t).r, texture2D(tPrev, vUv).g, texture2D(tPrev, vUv - t).b);
-  // light gathers along the inner turns (the accretion glow) and burns hotter toward the eye
+  vec3 src = texture2D(tPrev, vUv).rgb;
+  // one colour: the picture is toned to the seam colour as it starts to turn, so the whirl reads as
+  // a single warm metal, not a rainbow
+  float lum = dot(src, vec3(0.3, 0.59, 0.11));
+  vec3 col = mix(src, uCol*lum*1.5, smoothstep(0.0, 0.3, uK));
+  // light gathers along the inner turns (the accretion glow) and warms toward the eye
   float glow = vSpin*vSpin*exp(-vR*3.0);
-  col = col*(1.0 - 0.55*vSpin) + uCol*glow*2.2 + vec3(1.0, 0.9, 0.8)*pow(glow, 3.0)*2.0;
-  float a = 1.0 - smoothstep(0.82, 1.0, uK);
+  col = col*(1.0 - 0.6*vSpin) + uCol*glow*1.6 + mix(uCol, vec3(1.0, 0.95, 0.85), 0.5)*pow(glow, 3.0)*1.2;
+  float a = 1.0 - smoothstep(0.8, 1.0, uK);
   gl_FragColor = vec4(col*a, a);
 }`;
 const STAR_FS = /* glsl */`
 uniform float uI, uAspect; uniform vec3 uCol; varying vec2 vUv;
 void main(){
+  // one warm point of light with a soft halo: no flare cross
   vec2 d = (vUv - 0.5)*vec2(uAspect, 1.0); float r = length(d);
-  float core = exp(-r*r*9000.0)*3.5 + exp(-r*70.0)*1.1 + exp(-r*14.0)*0.25;
-  float rays = (exp(-abs(d.y)*900.0)*exp(-abs(d.x)*7.0) + exp(-abs(d.x)*900.0)*exp(-abs(d.y)*9.0)*0.6);
-  vec3 col = (mix(uCol, vec3(1.0), clamp(core*0.5, 0.0, 1.0))*core + uCol*rays*1.4)*uI;
+  float core = exp(-r*r*7000.0)*2.4 + exp(-r*60.0)*0.8 + exp(-r*16.0)*0.18;
+  vec3 col = mix(uCol, vec3(1.0, 0.96, 0.88), clamp(core*0.45, 0.0, 1.0))*core*uI;
   gl_FragColor = vec4(col, 0.0);                                  // additive over whatever is behind
 }`;
 
@@ -86,13 +89,13 @@ export class Vortex {
   constructor(camera, { segments = 128 } = {}) {
     this.camera = camera;
     this.black = blackBacking(camera);
-    this.u = { uK: { value: 0 }, uDepth: { value: 7 }, uCol: { value: new THREE.Color('#ff5a3c') } };
+    this.u = { uK: { value: 0 }, uDepth: { value: 7 }, uCol: { value: new THREE.Color('#e9c48a') } };
     this.frame = new HeldFrame(camera, VORTEX_FS, this.u, { segments, vertexShader: VORTEX_VS, renderOrder: 998 });
     this.starU = { uI: { value: 0 }, uCol: this.u.uCol };
     this.star = new HeldFrame(camera, STAR_FS, this.starU, { renderOrder: 999, D: 3.9 });
     this.star.pivot.visible = false;
   }
-  async play(section, { dur = 1.5, color = '#ff5a3c' } = {}) {
+  async play(section, { dur = 1.2, color = '#e9c48a' } = {}) {
     const ctx = section.ctx;
     const { tex } = ctx.show.capture();
     Object.assign(section.post, NEUTRAL);
