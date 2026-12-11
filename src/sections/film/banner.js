@@ -5,13 +5,13 @@
 // clock (the video's currentTime), so it stays locked to the picture. If anything here fails, the film plays
 // on without it (the film section guards every call).
 import * as THREE from 'three';
-import { ease, clamp, smooth, invLerp, lerp } from '../../core/util.js';
+import { ease, clamp, smooth, invLerp, lerp, rng } from '../../core/util.js';
 
 // film-time cues (seconds into film-hd.mp4)
 export const CUE = {
   drop: [53.05, 53.6],     // rods (rolled) drop in at the centre
   open: [53.55, 54.95],    // they roll apart, opening the cloth
-  sheen: [54.9, 56.0],     // a gold glint crosses the letters
+  sheen: [54.45, 55.6],    // a gold glint crosses the letters as the cloth settles
   lift: [56.3, 56.95],     // hauled up and away before the holi cloud
 };
 
@@ -192,6 +192,47 @@ export class Banner {
       this.group.add(r);
       return r;
     });
+
+    // gold sparks shed by the rods' finials and edges as they roll apart (a light touch: 140 points)
+    const N = 140, rr = rng(853), a = new Float32Array(N * 4), b = new Float32Array(N * 4);
+    for (let i = 0; i < N * 4; i++) { a[i] = rr(); b[i] = rr(); }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    sg.setAttribute('aA', new THREE.BufferAttribute(a, 4));
+    sg.setAttribute('aB', new THREE.BufferAttribute(b, 4));
+    this.sparkU = { uFt: { value: 0 }, uPx: { value: 1 }, uAlpha: this.U.uAlpha, uW: this.U.uW, uH: this.U.uH };
+    this.sparks = new THREE.Points(sg, new THREE.ShaderMaterial({
+      uniforms: this.sparkU, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */`
+        attribute vec4 aA, aB; uniform float uFt, uPx, uW, uH;
+        varying vec3 vCol; varying float vA;
+        float glide(float t){ t = clamp(t, 0., 1.); return t < .5 ? 4. * t * t * t : 1. - pow(-2. * t + 2., 3.) / 2.; }
+        void main(){
+          float t0 = ${CUE.open[0].toFixed(3)}, t1 = ${CUE.open[1].toFixed(3)};
+          float te = t0 + .05 + pow(aA.x, .8) * (t1 - t0 - .15);     // when it leaves the rod
+          float life = .5 + aA.y * .7, age = uFt - te;
+          if (age < 0. || age > life) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
+          float half = uW * .5;
+          float R = mix(${(CORE * 2).toFixed(4)}, half, glide((te - t0) / (t1 - t0)));
+          float side = aA.w < .5 ? -1. : 1.;
+          // most from the finials (top and bottom), some from along the cloth edge
+          float yy = aA.z < .7 ? (aA.z < .35 ? 1. : -1.) * (uH * .55 + .03) : (aB.w - .5) * uH;
+          vec2 v = vec2(side * (.15 + .55 * aB.x), (aB.y - .35) * .9);
+          float k = 3., f = (1. - exp(-k * age)) / k;
+          vec3 P = vec3(side * R + v.x * f, yy + v.y * f - .7 * age * age, .05 + aB.z * .05);
+          vec4 mv = modelViewMatrix * vec4(P, 1.);
+          gl_Position = projectionMatrix * mv;
+          float heat = 1. - age / life;
+          gl_PointSize = (1.8 + 3.2 * aB.w * aB.w) * uPx * (.4 + .6 * sqrt(heat));
+          vCol = mix(vec3(1., .55, .15), vec3(1., .9, .6), smoothstep(.3, .9, heat));
+          vA = smoothstep(0., .03, age) * (.3 + .7 * heat) * (.7 + .3 * sin(age * 50. + aB.z * 30.));
+        }`,
+      fragmentShader: /* glsl */`
+        uniform float uAlpha; varying vec3 vCol; varying float vA;
+        void main(){ vec2 d = gl_PointCoord - .5; float a = exp(-dot(d, d) * 24.); gl_FragColor = vec4(vCol * a * vA * 2.2 * uAlpha, 1.); }`,
+    }));
+    this.sparks.frustumCulled = false; this.sparks.renderOrder = 9;
+    this.group.add(this.sparks);
   }
 
   async load() {
@@ -206,7 +247,8 @@ export class Banner {
   }
 
   /** Size to the screen: screen height is 2 world units, width 2*aspect. */
-  layout(aspect) {
+  layout(aspect, px = 1) {
+    this.sparkU.uPx.value = px;
     const W = Math.min(2.5, 2 * aspect * 0.72), H = W * TEX_H / TEX_W;
     this.W = W; this.H = H;
     this.U.uW.value = W; this.U.uH.value = H;
@@ -240,6 +282,7 @@ export class Banner {
     const outer = CORE + wound * K;
     U.uR.value = R; U.uOuter.value = outer;
     U.uTime.value = t;
+    this.sparkU.uFt.value = ft;
     U.uWave.value = smooth(invLerp(C.open[1] - 0.4, C.open[1] + 0.6, ft));
     U.uSheen.value = lerp(-0.25, 1.25, smooth(invLerp(C.sheen[0], C.sheen[1], ft)));
     U.uAlpha.value = clamp(fade * smooth(invLerp(C.drop[0], C.drop[0] + 0.15, ft)) * (1 - smooth(invLerp(C.lift[0] + 0.25, C.lift[1], ft))));

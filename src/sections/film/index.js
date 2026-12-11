@@ -282,7 +282,7 @@ export default class Film extends Section {
     this.U.uAsp.value = w / h;
     this.U.uPx.value = this.ctx.renderer.getPixelRatio() * h / 1080 * 1.6;
     cover(this.plate.aspect, w / h, this.U.uFilmCover.value);
-    try { this.banner?.layout(w / h); } catch (e) { this.banner = null; }
+    try { this.banner?.layout(w / h, this.U.uPx.value); } catch (e) { this.banner = null; }
   }
 
   /** Keep our own copy of the title frame: the shared capture is reused at the next hand-off. */
