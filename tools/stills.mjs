@@ -8,6 +8,8 @@ const CHROME = process.env.CHROME;
 const [sizeArg = '1920x1080', settleArg = '6'] = process.argv.slice(2);
 const [W, H] = sizeArg.split('x').map(Number); const SETTLE = +settleArg;
 const OUT = 'public/stills';
+// a section whose best picture is later than the settle time (the film: its CLASS 8-I banner, film time ~55.4 s)
+const AT = { film: 55.4 };
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, protocolTimeout: 600000,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-gl=angle', '--no-sandbox',
@@ -32,9 +34,10 @@ for (const s of secs) {
       const S = window.SHOW; S.jump(i);
       for (let j = 1; j <= k; j++) S.cur.setStep(j, true);
       S.advance(settle);
-    }, s.i, k, SETTLE);
+    }, s.i, k, AT[s.id] ?? SETTLE);
+    if (AT[s.id]) await page.evaluate(async () => { const S = window.SHOW; if (S.cur.plate) await S.cur.plate.settle(); });
     await new Promise((r) => setTimeout(r, 900));          // CSS transitions and video frames run in real time
-    await page.evaluate(() => window.SHOW.advance(0.1));
+    await page.evaluate(async (exact) => { const S = window.SHOW; if (exact) { if (S.cur.plate) await S.cur.plate.settle(); S.post.render(S.cur, S.time); } else S.advance(0.1); }, !!AT[s.id]);
     const file = `${String(list.length).padStart(2, '0')}-${s.id}-${k}.jpg`;
     await page.screenshot({ path: path.join(OUT, file), type: 'jpeg', quality: 84 });
     list.push({ id: s.id, title: s.title, step: k, steps, src: `stills/${file}` });
