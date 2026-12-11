@@ -16,7 +16,7 @@
 //   light, bokeh and dust turn cool; the title clacks to NEW ROLES and lands.
 // Graphic layers: shafts of light, out-of-focus lights, a soft shadow under each card, a hairline under
 //   the title and printer's crop marks. Warm before the click, cool future-blue after it.
-// Hand-off: leave() pushes in a touch, then the frame burns away into gold embers (Embers) and Thank you lifts its lanterns from them.
+// Hand-off: leave() pushes in a touch, then the frame swirls down the gold vortex (as Band → Skit 2) and Thank you lifts its lanterns.
 //
 // The burns are stock materials too: an opaque plane with an alphaMap (how late each point burns) and a
 // rising alphaTest, and an additive copy just behind it that only shows along the burning edge.
@@ -26,7 +26,7 @@ import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, ease, invLerp, rng } from '../../core/util.js';
 import { Cine } from '../_shared/cine.js';
-import { Embers } from '../_shared/exits.js';
+import { Vortex } from '../_shared/exits.js';
 
 const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
 const OLD_WORD = 'OLD RULES', NEW_WORD = 'NEW ROLES';
@@ -366,7 +366,7 @@ export default class Skit2 extends Section {
   }
 
   async load() {
-    this.embers = new Embers(this.camera);   // the exit into Thank you (the same burn the Dance used)
+    this.vortex = new Vortex(this.camera);   // the exit into Thank you: the gold swirl Band → Skit 2 uses (11 Dec)
     await Promise.all([
       document.fonts.load('900 100px "Playfair Display"'), document.fonts.load('400 100px Anton'),
       document.fonts.load('700 30px "Space Mono"'),
@@ -555,6 +555,7 @@ export default class Skit2 extends Section {
   /* -------------------------------------------------------------- enter */
   enter(from) {
     this.el.style.display = '';
+    this.hero.visible = true;
     this.ctx.audio.bus('skit2').gain.value = 1;
     this.sweepT = Infinity; this.push = 0; this.post.exposure = 1;
     this.prev.visible = false; this.star.visible = false; this.mode = null;
@@ -781,21 +782,23 @@ export default class Skit2 extends Section {
   async leave() {
     await this.ctx.anim(0.5, (k) => { this.push = k * 0.5; this.post.exposure = 1 + k * 0.18; }, ease.silk);
     if (this.sound) this.cine.whoosh(0, 1.1, -0.6, 0.8, 0.4);
-    // the rule wall burns away into rising gold embers; Thank you lifts its lanterns out of them
+    // the rule wall swirls down the gold vortex into one star; Thank you lifts its lanterns out of the dark
     const spots = [];
     for (let i = 0; i < 30; i++) {
       const a = i * 2.39996, r = Math.sqrt((i + 0.5) / 30);
       spots.push({ x: Math.cos(a) * r * 0.72, y: Math.sin(a) * r * 0.5 - 0.05, a: 0.8 });
     }
     this._post = { ...this.post };
-    await this.embers.play(this, { dur: 1.7, edge: 0 });
+    const swirl = this.vortex.play(this, { dur: 1.2, color: '#e9c48a' });   // captures the frame (title included) at once
+    this.hero.visible = false;                                             // so the live title doesn't sit over the swirl
+    await swirl;
     return { spots };
   }
   exit() {
     this.padStop?.(1); this.padStop = null;
     if (this.sound) this.ctx.audio.fade('skit2', 0, 1);
     if (this._post) { Object.assign(this.post, this._post); this._post = null; }
-    this.embers.release();
+    this.vortex.release(); this.hero.visible = true;
     this.post.exposure = 1; this.push = 0;
     this.endHandoff();
     this.el.style.display = 'none';
