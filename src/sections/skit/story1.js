@@ -57,10 +57,10 @@ export const ICONS = {
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 
 const COMMON = /* glsl */`
-uniform float uSeam, uT; uniform vec2 uView; uniform vec3 uA, uB, uC;
-float side(){ float sx = gl_FragCoord.x/uView.x; return smoothstep(uSeam - 0.002, uSeam + 0.002, sx); }
+uniform float uSeam, uT, uSoft; uniform vec2 uView; uniform vec3 uA, uB, uC;
+float side(){ float sx = gl_FragCoord.x/uView.x; return smoothstep(uSeam - uSoft, uSeam + uSoft, sx); }
 vec3 sepia(float k){ return mix(vec3(0.16, 0.09, 0.04), vec3(0.98, 0.84, 0.6), k); }
-vec3 now(float x){ x = fract(x); return x < 0.5 ? mix(uA, uB, x*2.0) : mix(uB, uC, (x - 0.5)*2.0); }
+vec3 now(float x){ x = 1.0 - abs(fract(x)*2.0 - 1.0); return x < 0.5 ? mix(uA, uB, x*2.0) : mix(uB, uC, (x - 0.5)*2.0); }
 `;
 // the house's lines: thick quads, drawn on in order (aK), half sepia ink, half present light
 const LINE_VS = /* glsl */`
@@ -290,7 +290,7 @@ export function storySkit(Base) {
       this.burstU = { ...U, uOp: { value: 0 } };
       const burst = new THREE.Mesh(new THREE.PlaneGeometry(30, 18), new THREE.ShaderMaterial({ uniforms: this.burstU, vertexShader: WIN_VS, fragmentShader: BURST_FS,
         transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
-      burst.position.set(0, 2.85, -8.5); burst.renderOrder = -3; this.scene.add(burst);     // stays put while the house turns
+      burst.position.set(0, 2.85, -8.5); burst.renderOrder = -3; this.scene.add(burst); this.burst = burst;     // stays put while the house turns
     }
 
     buildMotes() {
@@ -371,14 +371,20 @@ export function storySkit(Base) {
       const turn = step === 2 ? ease.glide(invLerp(0.45, 2.45, st)) : step >= 3 ? 1 : 0;      // 0 past .. 1 present
       let seam;
       if (step <= 1) seam = lerp(0.5, 1.06, ease.glide(invLerp(0.35, 1.25, et)));
-      else seam = lerp(1.06, -0.06, turn);
+      else seam = lerp(1.24, -0.24, turn);
       U.uSeam.value = open < 0.01 ? -1 : seam;
+      // from the click on, the change is a broad band of colour travelling with the turn: no hard edge, no glare line
+      U.uSoft.value = step >= 2 ? 0.18 : 0.002;
+      U.uGlare.value = step >= 2 ? 0 : 1;
+      U.uGrid.value = 0.3;      // a quiet floor: the actors stand in front of it
       // the past is a dark print with lamplight; the present gets the show's bright future background back
       this.bgU.uOn.value *= lerp(lerp(1, 0.4, smooth(invLerp(1.0, 3.0, et))), 0.85, turn);
 
       // the WebGL title: big in step 0, gone once the house takes the screen (the header keeps the name)
       const titleOut = step === 1 ? smooth(invLerp(0, 0.7, st)) : step >= 2 ? 1 : 0;
+      const fit = 0.88 * Math.min(1, U.uView.value.x / U.uView.value.y / (16 / 9));      // the title stays inside a 5% safe margin, 4:3 too
       for (const h of [this.hero, this.sub]) {
+        h.m.scale.multiplyScalar(fit);
         h.u.uOp.value *= 1 - titleOut;
         h.m.position.y = h.y + titleOut * 1.2;
       }
@@ -390,7 +396,7 @@ export function storySkit(Base) {
       const flash = step === 2 ? Math.sin(Math.PI * clamp(invLerp(0.9, 2.1, st))) : 0;
       const houseOp = step === 0 ? 0.24 : step === 1 ? lerp(0.24, 0.85, smooth(invLerp(0, 1, st))) : step === 2 ? lerp(0.85, 0.7, turn) + flash * 0.3 : lerp(0.7, 0.6, smooth(invLerp(0, 1.2, st)));
       this.houseU.uOp.value = houseOp; this.frameU.uOp.value = houseOp;
-      const hx = step === 1 ? 2.7 : step === 2 ? lerp(2.7, -2.7, turn) : 0;
+      const hx = step === 1 || step === 2 ? 2.7 : 0;      // same place in the past and the present
       const hz = step === 0 ? -6.5 : step === 1 ? -7 : step === 2 ? -7 - flash * 0.6 : -5;
       this.house.position.x = step === 2 ? hx : damp(this.house.position.x, hx, 2.2, dt);
       this.house.position.z = damp(this.house.position.z, hz, 2.2, dt);
@@ -435,11 +441,12 @@ export function storySkit(Base) {
         w.uMorph.value = morph;
       });
       // the floor glows under the lit rooms; light from behind the roof flares as the light passes, and is a soft dawn at the end
-      const L = (id) => this.windows[id].uLit.value * (1 + this.windows[id].uHi.value * 0.5) * lerp(1, 0.6, turn);
+      const L = (id) => this.windows[id].uLit.value * (1 + this.windows[id].uHi.value * 0.15) * lerp(1, 0.3, turn);      // the floor stays calm behind the actors
       this.floorU.uPoolLo.value.set(L('papa'), L('mummy'), L('dadaji'));
       this.floorU.uPoolHi.value.set(L('rahul'), L('priya'));
       this.floorU.uOp.value = smooth(invLerp(2.0, 3.6, et)) * (step === 0 ? 0.4 : 0.8);
       const burstT = step <= 1 ? 0 : step === 2 ? flash * 0.4 + 0.06 * turn : 0.12 + 0.18 * ease.silk(invLerp(0.6, 2.4, st));
+      this.burst.position.x = this.house.position.x * 1.2;      // behind the house, wherever it stands
       this.burstU.uOp.value = step === 2 ? burstT : damp(this.burstU.uOp.value, burstT, 2.5, dt);
 
       // DOM

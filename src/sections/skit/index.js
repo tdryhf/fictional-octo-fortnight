@@ -34,12 +34,12 @@ const MOODS = {
 };
 
 const COMMON = /* glsl */`
-uniform float uSeam, uT, uRes; uniform vec2 uView;
+uniform float uSeam, uT, uRes, uSoft, uGlare, uGrid; uniform vec2 uView;
 uniform vec3 uA, uB, uC;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
-float side(){ float sx = gl_FragCoord.x/uView.x; float wob = (h21(vec2(floor(gl_FragCoord.y*0.25), floor(uT*24.0))) - 0.5)*0.0025; return smoothstep(uSeam - 0.0015, uSeam + 0.0015, sx + wob); }
+float side(){ float sx = gl_FragCoord.x/uView.x; float wob = (h21(vec2(floor(gl_FragCoord.y*0.25), floor(uT*24.0))) - 0.5)*0.0025; return smoothstep(uSeam - uSoft, uSeam + uSoft, sx + wob); }
 vec3 sepia(float k){ return mix(vec3(0.16, 0.09, 0.04), vec3(0.98, 0.84, 0.6), k); }
-vec3 now(float x){ x = fract(x); return x < 0.5 ? mix(uA, uB, x*2.0) : mix(uB, uC, (x - 0.5)*2.0); }
+vec3 now(float x){ x = 1.0 - abs(fract(x)*2.0 - 1.0); return x < 0.5 ? mix(uA, uB, x*2.0) : mix(uB, uC, (x - 0.5)*2.0); }
 `;
 
 const BG_FS = /* glsl */`
@@ -59,14 +59,14 @@ void main(){
   vec3 pres = mix(vec3(0.01, 0.012, 0.03), now(uv.x*0.6 + uT*0.03)*0.12, smoothstep(0.0, 1.0, uv.y));
   if (g.y < 0.0) { float z = 0.08/(-g.y + 0.001); vec2 gp = vec2(g.x*z, z + uT*0.9);
     vec2 gl = abs(fract(gp) - 0.5); float line = smoothstep(0.47, 0.5, max(gl.x, gl.y*1.0));
-    pres += now(gp.y*0.05 + uv.x*0.3)*line*0.7*smoothstep(8.0, 0.2, z); }
+    pres += now(gp.y*0.05 + uv.x*0.3)*line*0.7*smoothstep(8.0, 0.2, z)*uGrid; }
   pres += now(uv.x + uT*0.05)*hz*0.5;
   vec3 col = mix(past, pres, s);
   // the seam itself: a hot white core with a coloured halo, flickering with sparks
   float sx = gl_FragCoord.x/uView.x; float d = abs(sx - uSeam)*uView.x/uView.y;
   float core = exp(-d*900.0)*3.0 + exp(-d*90.0)*0.7;
   float spark = step(0.985, h21(vec2(floor(uv.y*160.0), floor(uT*30.0))))*exp(-d*220.0)*4.0;
-  col += (vec3(1.0)*core + now(uv.y + uT*0.2)*(exp(-d*30.0)*0.35 + spark))*step(0.001, uSeam)*step(uSeam, 0.999);
+  col += (vec3(1.0)*core + now(uv.y + uT*0.2)*(exp(-d*30.0)*0.35 + spark))*step(0.001, uSeam)*step(uSeam, 0.999)*uGlare;
   gl_FragColor = vec4(col*uOn, 1.0);
 }`;
 
@@ -211,7 +211,7 @@ function makeSeamSkit(index) {
       this.scene.add(this.camera);
       this.scene.background = new THREE.Color(0);
       const m = MOODS[this.cfg.mood] || MOODS.cyan;
-      this.U = { uSeam: { value: 0.5 }, uT: { value: 0 }, uRes: { value: 1 }, uView: { value: new THREE.Vector2(1920, 1080) }, uA: { value: m.a }, uB: { value: m.b }, uC: { value: m.c } };
+      this.U = { uSeam: { value: 0.5 }, uSoft: { value: 0.0015 }, uGlare: { value: 1 }, uGrid: { value: 1 }, uT: { value: 0 }, uRes: { value: 1 }, uView: { value: new THREE.Vector2(1920, 1080) }, uA: { value: m.a }, uB: { value: m.b }, uC: { value: m.c } };
     }
 
     async load() {

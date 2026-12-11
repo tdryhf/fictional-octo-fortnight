@@ -1,21 +1,20 @@
 /* Skit 1 ("Ghar Ki Soch"): every size in vh so it reads from the back of a hall on a projector. Motion is driven from JS. */
 .s1 { position: absolute; inset: 0; pointer-events: none; }
 .s1 > div { position: absolute; opacity: 0; will-change: transform, opacity; }
-.s1-head { left: 4.5vw; top: 4.2vh; display: flex; align-items: baseline; gap: 1.6vh; }
+.s1-head { left: 5.5vw; top: 5.6vh; display: flex; align-items: baseline; gap: 1.6vh; }
 .s1-k { font: 700 3.2vh var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--bronze-hi); }
 .s1-t { font: 900 5.4vh var(--serif); color: #fff3dc; letter-spacing: .01em; text-shadow: 0 .3vh 2vh #000c; }
 
 .s1-flip { inset: 0; opacity: 1 !important; }
-.s1-old, .s1-new { position: absolute; top: 22vh; width: 42vw; display: flex; flex-direction: column; gap: 1.4vh; padding: 3vh 2vw; border-radius: 3vh; }
+.s1-old, .s1-new { position: absolute; top: 13vh; width: 44vw; display: flex; flex-direction: column; gap: 1.4vh; padding: 3vh 2vw; border-radius: 3vh; }
 .s1-old { background: radial-gradient(ellipse closest-side at 50% 55%, #0a0705d9 0%, #0a070599 55%, #0000 100%); }
 .s1-new { background: radial-gradient(ellipse closest-side at 50% 55%, #02050cd9 0%, #02050c99 55%, #0000 100%); }
-.s1-old { left: 2vw; align-items: flex-start; text-align: left; }
-.s1-new { right: 2vw; align-items: flex-end; text-align: right; }
+.s1-old, .s1-new { left: 4vw; align-items: flex-start; text-align: left; }      /* the new truth lands where the old one stood */
 .s1-lab { font: 700 3.2vh var(--mono); letter-spacing: .35em; text-transform: uppercase; }
 .s1-old .s1-lab { color: var(--bronze); }
 .s1-new .s1-lab { color: var(--future); }
 .s1-line { display: block; line-height: 1.04; text-wrap: balance; }
-.s1-old .s1-line { font: 900 7.2vh var(--serif); color: #f1dcb4; text-shadow: 0 .4vh 2.4vh #000; }
+.s1-old .s1-line { font: 900 8.4vh var(--serif); color: #f1dcb4; text-shadow: 0 .4vh 2.4vh #000; }
 .s1-new .s1-line { font: 400 9vh var(--display); text-transform: uppercase; letter-spacing: .01em; color: #fff;
   text-shadow: 0 0 2.4vh #5fd6ffaa, 0 .4vh 2.4vh #000; }
 .s1-lw { position: relative; display: block; }
@@ -28,7 +27,7 @@
   text-shadow: 0 0 3vh #5fd6ff99, 0 .6vh 3vh #000; }
 .s1-f2 { font: italic 700 7vh var(--serif); color: var(--dawn); margin-top: 1vh; text-shadow: 0 .4vh 2.4vh #000; }
 
-.s1-cast { left: 1.5vw; right: 1.5vw; bottom: 6.6vh; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.8vw; opacity: 1 !important; }
+.s1-cast { left: 5vw; right: 5vw; bottom: 6.6vh; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.8vw; opacity: 1 !important; }
 .s1-card { min-width: 0; display: flex; align-items: center; gap: .8vh; padding: 1.4vh 1.2vh; border-radius: 1.2vh;
   background: linear-gradient(180deg, #14110dd9, #0b0907e6); border: 1px solid #e9c48a33; box-shadow: 0 1vh 3vh #0009;
   opacity: 0; transition: border-color .4s, box-shadow .4s, background .4s; }
