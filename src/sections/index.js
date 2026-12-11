@@ -6,6 +6,7 @@ import Prayer from './prayer/index.js';
 import Thought from './thought/hall.js';          // 3D hall (the old press version stays in thought/index.js)
 import { makeSkit } from './skit/index.js';
 import { makeBackdrop } from './backdrop/index.js';
+import Skit2 from './skit2/index.js';     // Skit 2 has its own slide (rule cards flipping to new roles)
 import Band from './band/index.js';
 import Dance from './dance/index.js';
 import Thanks from './thanks/index.js';
@@ -15,6 +16,6 @@ export const SECTIONS = [
   Title, Film, Prayer, Thought,
   makeSkit(0), makeBackdrop('skit1', 'Skit 1 backdrops'),
   Band,
-  makeSkit(1), makeBackdrop('skit2', 'Skit 2 backdrops'),
+  Skit2, makeBackdrop('skit2', 'Skit 2 backdrops'),
   Dance, Thanks, Anthem,
 ];
