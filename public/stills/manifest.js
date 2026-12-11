@@ -1,6 +1,6 @@
 // Written by tools/stills.mjs: the backup still of every slide and step, in show order.
 window.STILLS = {
- "build": "88129bb",
+ "build": "8c526e7-dirty",
  "size": [
   1920,
   1080
