@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, ease } from '../../core/util.js';
-import { makeDancer } from './dancer.js';
+import { makeDancer, LOOKS } from './dancer.js';
 import { Shatter } from '../_shared/shatter.js';
 import { TrackDeck } from '../_shared/track.js';
 import { Cine } from '../_shared/cine.js';
@@ -126,12 +126,12 @@ export default class Dance extends Section {
 
     // the dancers
     this.dancers = FORMATION.map(([x, z], i) => {
-      const d = makeDancer();
+      const d = makeDancer(LOOKS[i]);
       const holder = new THREE.Group(); holder.add(d.group); holder.position.set(x, 0, z);
       holder.rotation.y = -x * 0.025;
       const U = d.uniforms;
-      U.uBody.value.setRGB(0.02, 0.012, 0.03); U.uKeyCol.value.setRGB(1, 0.75, 0.95);
-      U.uRimCol.value.set(RIMS[i]); U.uMirror.value = 0; U.uRim.value = 1.6;
+      U.uKeyCol.value.setRGB(1, 0.93, 0.85);
+      U.uRimCol.value.set(RIMS[i]); U.uRim.value = 1;
       d.bellU.uAmt.value = 0;
       S.add(holder);
       return { d, holder, rim: new THREE.Color(RIMS[i]) };
@@ -302,7 +302,7 @@ export default class Dance extends Section {
       d.pose(2, 0, beatN, bp, 0, (1 - rise) * 2.4);
       const U = d.uniforms;
       U.uClipY.value = rise < 0.999 ? 0.01 : -10;
-      U.uLight.value = this.light; U.uRim.value = 1.25 + 0.6 * beatHit * this.onAmt;
+      U.uLight.value = this.light; U.uRim.value = 0.9 + 0.35 * beatHit * this.onAmt;
       U.uRimCol.value.copy(rim);
     }
 

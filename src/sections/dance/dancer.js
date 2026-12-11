@@ -6,38 +6,44 @@ import * as THREE from 'three';
 
 export const HIP_Y = 2.3;            // the skirt's waistband sits here
 
-// The body is one flat, near-black shape, shaded only by a soft fall-off from the light above; its
-// outline is a second, slightly fattened copy drawn behind it in the rim colour, so the whole figure is
-// edged by a single clean line of light. Limbs and torso are swept as continuous tubes through the
-// joints (no separate parts, so no seams or gaps at knees, hips or waist), and in NOW the clothes'
-// folds catch a little of the rim light.
+// The body is a lit, clothed figure: skin, hair, a hoodie, trousers and trainers, each its own colour.
+// A warm key light from the front and above models the forms, a cool hemisphere fills the shadows and
+// the dancer's own colour catches the edges from behind. Limbs and torso are swept as continuous tubes
+// through the joints (no separate parts, so no seams or gaps at knees, hips or waist); the clothes'
+// folds ripple the surface so the light shows them.
 const BODY_VERT = /* glsl */`
-uniform float uOut;
-attribute float aFold;
-varying vec3 vWP; varying float vUp; varying float vFold;
+attribute float aFold; attribute float aS;
+varying vec3 vWP; varying vec3 vN; varying float vFold; varying float vS;
 void main(){
-  vec3 p = position + normal * uOut;
-  vec4 wp = modelMatrix * vec4(p, 1.0);
-  vWP = wp.xyz; vFold = aFold;
-  vUp = normalize(mat3(modelMatrix) * normal).y;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWP = wp.xyz; vFold = aFold; vS = aS;
+  vN = normalize(mat3(modelMatrix) * normal);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const BODY_FRAG = /* glsl */`
-uniform vec3 uBody, uKeyCol, uRimCol;
-uniform float uLight, uOpacity, uFlip, uRim, uOut, uMirror, uClipY;
-varying vec3 vWP; varying float vUp; varying float vFold;
+uniform vec3 uAlb, uAlb2, uKeyCol, uRimCol, uKeyDir;
+uniform float uSplit, uLight, uOpacity, uRim, uClipY, uSheen;
+varying vec3 vWP; varying vec3 vN; varying float vFold; varying float vS;
 void main(){
-  float h = uFlip < 0.0 ? -vWP.y : vWP.y;
-  vec3 col;
-  if (uOut > 0.0) col = uRimCol * uRim * (0.55 + 0.45 * smoothstep(0.5, 3.8, h));
-  else col = uBody * uKeyCol * (0.7 + 0.8 * smoothstep(0.8, 4.0, h) + 0.5 * max(vUp, 0.0))
-           + uRimCol * (0.075 * max(vFold, 0.0) - 0.012 * max(-vFold, 0.0)) * (0.6 + 0.4 * max(vUp, 0.0));
+  if (vWP.y < uClipY) discard;
+  vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(cameraPosition - vWP);
+  vec3 alb = vS > uSplit ? uAlb2 : uAlb;
+  float nl = dot(N, uKeyDir);
+  float diff = max(nl * 0.75 + 0.25, 0.0);
+  float hemi = 0.5 + 0.5 * N.y;
+  vec3 amb = mix(vec3(0.05, 0.04, 0.07), vec3(0.2, 0.19, 0.25), hemi);
+  // a little darker toward the floor, as stage light falls off down a body
+  float ao = 0.62 + 0.38 * smoothstep(0.1, 3.6, vWP.y);
+  float fres = pow(1.0 - abs(dot(N, V)), 4.0);
+  vec3 H = normalize(uKeyDir + V);
+  float spec = pow(max(dot(N, H), 0.0), 28.0) * uSheen;
+  vec3 col = alb * (uKeyCol * diff * 1.15 + amb) * ao;
+  col += uRimCol * fres * uRim * 0.35 * (0.3 + 0.7 * smoothstep(0.4, 3.0, vWP.y));
+  col += uKeyCol * spec * 0.35;
+  col *= 1.0 + 0.06 * vFold;
   col *= uLight;
-  float a = uOpacity;
-  // the dancer rises out of the silk: nothing shows below the waistband until it is up
-  if (uFlip > 0.0 && uOut >= 0.0 && vWP.y < uClipY) discard;
-  if (uFlip < 0.0) { if (length(vWP.xz) > 3.15 || uMirror < 0.002) discard; col *= 0.3 * uMirror; a *= 0.5 * smoothstep(-2.4, -0.2, vWP.y); }
-  gl_FragColor = vec4(col, a);
+  gl_FragColor = vec4(col, uOpacity);
   #include <colorspace_fragment>
 }`;
 
@@ -83,10 +89,12 @@ class Sweep {
   constructor(rings, seg) {
     this.rings = rings; this.seg = seg;
     const n = rings * seg, g = new THREE.BufferGeometry();
-    this.pos = new Float32Array(n * 3); this.nor = new Float32Array(n * 3); this.fold = new Float32Array(n);
+    this.pos = new Float32Array(n * 3); this.nor = new Float32Array(n * 3); this.fold = new Float32Array(n); this.sv = new Float32Array(n);
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aFold', new THREE.BufferAttribute(this.fold, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aS', new THREE.BufferAttribute(this.sv, 1));
+    for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) this.sv[i * seg + j] = i / (rings - 1);
     const idx = [];
     for (let i = 0; i < rings - 1; i++) for (let j = 0; j < seg; j++) {
       const a = i * seg + j, b = i * seg + (j + 1) % seg, c = a + seg, d = b + seg;
@@ -175,53 +183,82 @@ const torsoProfile = (w) => (s) => {
   return [lerp(slimA, bagA, w), lerp(slimB, bagB, w), fa, 38];
 };
 
-function build(mat, outMat) {
+// Five looks, one per dancer: hoodie, trousers, trainers, skin, hair, and whether the hair is tied up.
+export const LOOKS = [
+  { top: '#e4ddd0', pants: '#3b4458', shoes: '#f1efe9', skin: '#c58b62', hair: '#1a1310', bun: true },
+  { top: '#c9582a', pants: '#2c3038', shoes: '#ece8e0', skin: '#a8714c', hair: '#140f0c', bun: false },
+  { top: '#e8b62e', pants: '#3a4152', shoes: '#f4f2ec', skin: '#cf9a70', hair: '#21160f', bun: true },
+  { top: '#2b8f84', pants: '#30343d', shoes: '#ebe7df', skin: '#9c6644', hair: '#110c0a', bun: false },
+  { top: '#5a4ab8', pants: '#383f4f', shoes: '#efece6', skin: '#c08259', hair: '#19120f', bun: true },
+];
+
+function build(M) {
   const root = new THREE.Group(); root.position.y = HIP_Y;
   const J = {};
-  const withLine = (m) => { const o = new THREE.Mesh(m.geometry, outMat); o.renderOrder = m.renderOrder - 1; m.add(o); return m; };
-  const cap = (r, len, y, sx = 1, sz = 1) => { const m = withLine(new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 14), mat)); m.position.y = y; m.scale.set(sx, 1, sz); return m; };
-  const ball = (r, y, sy = 1) => { const m = withLine(new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), mat)); m.position.y = y; m.scale.y = sy; return m; };
+  const mesh = (geo, mat) => new THREE.Mesh(geo, mat);
+  const ball = (mat, r, y, sy = 1) => { const m = mesh(new THREE.SphereGeometry(r, 24, 16), mat); m.position.y = y; m.scale.y = sy; return m; };
   const pivot = (parent, name, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); J[name] = g; return g; };
 
   const spine = pivot(root, 'spine', 0, 0, 0);
   const neck = pivot(spine, 'neck', 0, 0.98, 0);
-  const head = ball(0.135, 0.28, 1.16); neck.add(head);
-  const bun = ball(0.07, 0.32); bun.position.z = -0.12; neck.add(bun);   // hair tied back
-  // the hood, up: a soft rounded cowl over the head, fuller at the back
-  const hood = ball(0.17, 0.3, 1.12); hood.position.z = -0.035; neck.add(hood);
+  // the head: a skull, a jaw that narrows to the chin, a nose and ears, so the face reads as a face
+  const head = new THREE.Group(); head.position.y = 0.34; head.scale.setScalar(1.42); neck.add(head);
+  const skull = ball(M.skin, 0.128, 0.02, 1.12); head.add(skull);
+  const jaw = ball(M.skin, 0.092, -0.05, 1.0); jaw.position.z = 0.006; jaw.scale.set(0.95, 0.92, 0.96); head.add(jaw);
+  const nose = ball(M.skin, 0.022, -0.02, 1.3); nose.position.z = 0.128; head.add(nose);
+  // eyes and brows: small and dark, enough for a face to read from the back of a hall
+  for (const x of [-1, 1]) {
+    const eye = ball(M.dark, 0.017, 0.012, 1.25); eye.position.set(x * 0.044, 0.012, 0.112); eye.scale.z = 0.5; head.add(eye);
+    const brow = mesh(new THREE.CapsuleGeometry(0.008, 0.034, 3, 8), M.hair); brow.rotation.z = Math.PI / 2 + x * 0.12; brow.position.set(x * 0.046, 0.05, 0.116); head.add(brow);
+  }
+  const mouth = mesh(new THREE.CapsuleGeometry(0.007, 0.028, 3, 8), M.lip); mouth.rotation.z = Math.PI / 2; mouth.position.set(0, -0.072, 0.108); head.add(mouth);
+  for (const x of [-1, 1]) { const ear = ball(M.skin, 0.028, -0.005, 1.4); ear.position.x = x * 0.124; ear.scale.z = 0.55; head.add(ear); }
+  // hair: a cap over the crown and the back of the head, leaving the face open
+  const hair = ball(M.hair, 0.138, 0.06, 1.0); hair.position.z = -0.03; hair.scale.set(1.04, 1.0, 1.06); head.add(hair);
+  const fringe = ball(M.hair, 0.12, 0.1, 0.55); fringe.position.z = 0.03; fringe.scale.x = 1.02; head.add(fringe);
+  const bun = ball(M.hair, 0.065, 0.1); bun.position.z = -0.15; head.add(bun);
+  // the hood, down: it lies in a soft roll on the shoulders behind the neck
+  const hood = ball(M.top, 0.15, 0.02, 0.5); hood.position.z = -0.15; hood.scale.set(1.15, 0.55, 0.7); neck.add(hood);
   const hands = [], feet = [];
   for (const [s, x] of [['L', 1], ['R', -1]]) {
     const sh = pivot(spine, 'sh' + s, x * 0.25, 0.9, 0);
     const el = pivot(sh, 'el' + s, 0, -0.48, 0);
-    const hand = ball(0.045, -0.44, 1.3); el.add(hand); hands.push(hand);
+    const hand = ball(M.skin, 0.065, -0.46, 1.35); hand.scale.z = 0.7; el.add(hand); hands.push(hand);
     const hip = pivot(root, 'hip' + s, x * 0.1, -0.02, 0);
     const kn = pivot(hip, 'kn' + s, 0, -L_THIGH, 0);
     const an = pivot(kn, 'an' + s, 0, -L_SHIN, 0);
-    const foot = cap(0.042, 0.13, 0); foot.rotation.x = Math.PI / 2; foot.position.set(0, -0.03, 0.06); an.add(foot); feet.push(foot);
+    // a trainer: a chunky sole and a rounded upper
+    const foot = new THREE.Group(); foot.position.set(0, -0.02, 0.07); an.add(foot);
+    const upper = mesh(new THREE.CapsuleGeometry(0.05, 0.14, 6, 14), M.shoes); upper.rotation.x = Math.PI / 2; upper.position.y = 0.025; upper.scale.set(1.15, 1, 0.9); foot.add(upper);
+    const sole = mesh(new THREE.CapsuleGeometry(0.052, 0.16, 4, 14), M.sole); sole.rotation.x = Math.PI / 2; sole.position.y = -0.015; sole.scale.set(1.25, 1, 0.45); foot.add(sole);
+    feet.push(foot);
   }
   return { root, J, head, bun, hood, hands, feet };
 }
 
-export function makeDancer() {
+export function makeDancer(look = LOOKS[0]) {
+  // the uniforms the section drives, shared by every part of this dancer
   const uniforms = {
-    uBody: { value: new THREE.Color(0.06, 0.035, 0.025) }, uKeyCol: { value: new THREE.Color(1, 0.8, 0.56) },
-    uRimCol: { value: new THREE.Color(1, 0.82, 0.6) }, uKeyDir: { value: new THREE.Vector3(-0.3, 0.9, 0.3).normalize() },
-    uLight: { value: 1 }, uOpacity: { value: 1 }, uRim: { value: 1.0 }, uMirror: { value: 1 }, uClipY: { value: -10 },
+    uBody: { value: new THREE.Color(0.06, 0.035, 0.025) }, uKeyCol: { value: new THREE.Color(1, 0.95, 0.88) },
+    uRimCol: { value: new THREE.Color(1, 0.82, 0.6) }, uKeyDir: { value: new THREE.Vector3(-0.35, 0.75, 0.6).normalize() },
+    uLight: { value: 1 }, uOpacity: { value: 1 }, uRim: { value: 1.0 }, uMirror: { value: 0 }, uClipY: { value: -10 },
   };
-  const mk = (flip, out) => new THREE.ShaderMaterial({ uniforms: { ...uniforms, uFlip: { value: flip }, uOut: { value: out } },
-    vertexShader: BODY_VERT, fragmentShader: BODY_FRAG, transparent: true, depthWrite: flip > 0 && out === 0, side: out > 0 ? THREE.BackSide : THREE.FrontSide });
-  const matA = mk(1, 0), outA = mk(1, 0.016), matB = mk(-1, 0), outB = mk(-1, 0.016);
-  const a = build(matA, outA), b = build(matB, outB);
-  const mirror = new THREE.Group(); mirror.scale.y = -1; mirror.add(b.root);
+  const mk = (a, b = a, split = 2, sheen = 0.15) => new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uAlb: { value: new THREE.Color(a) }, uAlb2: { value: new THREE.Color(b) }, uSplit: { value: split }, uSheen: { value: sheen } },
+    vertexShader: BODY_VERT, fragmentShader: BODY_FRAG });
+  const M = {
+    skin: mk(look.skin, look.skin, 2, 0.45), hair: mk(look.hair, look.hair, 2, 0.6),
+    top: mk(look.top), torso: mk(look.top, look.skin, 0.87), pants: mk(look.pants), shoes: mk(look.shoes, look.shoes, 2, 0.3), sole: mk('#d8d4cc'),
+    dark: mk('#120c0a', '#120c0a', 2, 0.9), lip: mk('#6e3a2e'),
+  };
+  const a = build(M);
+  if (!look.bun) a.bun.visible = false;
+  const mirror = new THREE.Group();   // kept for the API; this stage has no mirror floor
 
-  // the swept body: torso, two arms, two legs; one geometry each, shared by the figure and its reflection
+  // the swept body: torso, two arms, two legs; one geometry each
   const sweeps = { torso: new Sweep(30, 20), armL: new Sweep(22, 12), armR: new Sweep(22, 12), legL: new Sweep(30, 14), legR: new Sweep(30, 14) };
-  for (const R of [a, b]) {
-    const [m, o] = R === a ? [matA, outA] : [matB, outB];
-    for (const sw of Object.values(sweeps)) { const f = new THREE.Mesh(sw.geo, m); f.add(new THREE.Mesh(sw.geo, o)); f.frustumCulled = false; f.children[0].frustumCulled = false; R.root.add(f); }
-  }
-  a.root.traverse((o) => { if (o.isMesh) o.renderOrder = o.material.uniforms.uOut.value > 0 ? 2 : 3; });
-  b.root.traverse((o) => { if (o.isMesh) o.renderOrder = 0; });
+  const sweepMat = { torso: M.torso, armL: M.top, armR: M.top, legL: M.pants, legR: M.pants };
+  for (const [k, sw] of Object.entries(sweeps)) { const f = new THREE.Mesh(sw.geo, sweepMat[k]); f.frustumCulled = false; a.root.add(f); }
 
   // ghungroo: the ankle bells, a ring of tiny glints on each ankle (Kathak only)
   const N = 14, gp = new Float32Array(N * 3), gs = new Float32Array(N);
@@ -299,7 +336,7 @@ export function makeDancer() {
     // NOW wears loose clothes: a hoodie with the hood up, wide trousers and chunky shoes
     const wear = smooth(era, 1.3, 1.9);
     const turns = [0, 0.55, 0, -0.55][(beatN % 4 + 4) % 4] * Math.min(beatPh / 0.12, 1) + [0, 0.55, 0, -0.55][((beatN - 1) % 4 + 4) % 4] * (1 - Math.min(beatPh / 0.12, 1));
-    for (const R of [a, b]) {
+    for (const R of [a]) {
       for (const j of JOINTS) R.J[j].rotation.set(cur[j][0], cur[j][1], cur[j][2]);
       // spins with the skirt in THEN and BRIDGE; in NOW faces front and turns in hard steps on the beat
       R.root.rotation.set(0, -spin * (1 - now) + (face + turns) * now, 0);
@@ -308,10 +345,7 @@ export function makeDancer() {
       R.root.position.set(cur.pel[0] * Math.cos(yaw) + cur.pel[1] * Math.sin(yaw), HIP_Y - cur.drop - sink, -cur.pel[0] * Math.sin(yaw) + cur.pel[1] * Math.cos(yaw));
       R.root.updateMatrix();
       if (now > 0) { legIK(R, 'L', cur.feet[0][0], cur.feet[0][1], now); legIK(R, 'R', cur.feet[1][0], cur.feet[1][1], now); }
-      R.bun.scale.setScalar(Math.max(1 - wear, 1e-3)); R.hood.scale.set(1, 1.12, 1).multiplyScalar(Math.max(wear, 1e-3));
-      R.head.scale.set(1, 1.16, 1).multiplyScalar(1 - 0.1 * wear);
-      for (const h of R.hands) h.scale.set(1, 1.3, 1).multiplyScalar(1 + 0.45 * wear);
-      for (const f of R.feet) f.scale.set(1 + 1.0 * wear, 1 + 0.4 * wear, 1 + 1.1 * wear);
+      for (const f of R.feet) f.scale.setScalar(1 + 0.25 * wear);
     }
     // sweep the body through the posed joints (in the root's frame, shared by both copies)
     const R = a; R.root.updateMatrixWorld(true);
