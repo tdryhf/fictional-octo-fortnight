@@ -14,6 +14,8 @@
 // Entry: the previous slide's last frame bursts outward as shards (the same seam as the dance).
 // Leave: the spots go out one by one in reverse, the title sinks, the stage fades to black.
 //
+// Haze: dust motes drift through the spots and take each beam's colour, only inside the beams.
+//
 // Light is kept inside the grade on purpose: the bloom threshold is high and nothing flashes the
 // whole frame to white. Song file: see src/sections/_shared/track.js. P = play/pause.
 import * as THREE from 'three';
@@ -95,6 +97,31 @@ void main(){ vH = -position.y / uLen; vec4 w = modelMatrix * vec4(position, 1.0)
 const BEAM_FS = /* glsl */`uniform vec3 uCol; uniform float uI; varying float vH; varying vec3 vN, vV;
 void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = f * f * pow(clamp(1.0 - vH, 0.0, 1.0), 1.3) * smoothstep(0.0, 0.05, vH) * uI; gl_FragColor = vec4(uCol * a, 1.0); }`;
 
+// haze: dust motes drifting through the rig's spots. Each mote lights only inside a beam, in that
+// beam's colour, so the light reads as real volume without adding anything to the dark.
+const N_MOTE = 2400;
+const MOTE_VS = /* glsl */`
+attribute vec4 aSeed; uniform float uT, uPx; uniform vec3 uLamp[6], uDir[6], uCol[6]; uniform float uLen[6], uRad[6];
+varying vec3 vC;
+void main(){
+  vec3 p = aSeed.xyz;
+  p.y = mod(p.y + uT * (0.05 + 0.08 * aSeed.w), 14.0);
+  p.x += sin(uT * 0.23 + aSeed.w * 40.0) * 0.25; p.z += cos(uT * 0.19 + aSeed.w * 23.0) * 0.2;
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    vec3 v = p - uLamp[i]; float s = dot(v, uDir[i]);
+    float rr = length(v - uDir[i] * s), cr = uRad[i] * clamp(s / uLen[i], 0.0, 1.0);
+    float w = (1.0 - smoothstep(cr * 0.55, cr, rr)) * step(0.5, s) * step(s, uLen[i]);
+    c += uCol[i] * w;
+  }
+  vC = c * (0.45 + 0.9 * fract(aSeed.w * 91.7)) * (0.75 + 0.25 * sin(uT * 1.7 + aSeed.w * 60.0));
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = clamp(uPx * 34.0 / -mv.z, 1.0, 5.0 * uPx);
+  gl_Position = projectionMatrix * mv;
+}`;
+const MOTE_FS = /* glsl */`varying vec3 vC;
+void main(){ float d = length(gl_PointCoord - 0.5); float a = 1.0 - smoothstep(0.1, 0.5, d); gl_FragColor = vec4(vC * a, 1.0); }`;
+
 // the gear: where it stands, its spot, its caption and when it rises (seconds after the title)
 const RIG = [
   { key: 'drums',  label: 'Drums',  at: 0.0,  pos: [0, 0.7, -4.6],   rotY: 0,     spot: '#ffe6cc', drop: '#ff4a2e', r: 2.8, aim: 1.6 },
@@ -171,6 +198,19 @@ export default class Band extends Section {
       return { ...r, kit, holder, beam, beamU: u, spotCol: new THREE.Color(r.spot), dropCol: new THREE.Color(r.drop), on: 0, landed: false, lit: false, wob: 0 };
     });
     this.byKey = Object.fromEntries(this.rig.map((r) => [r.key, r]));
+
+    // haze motes in the spots
+    const seeds = new Float32Array(N_MOTE * 4);
+    for (let i = 0; i < N_MOTE; i++) seeds.set([(Math.random() - 0.5) * 18, Math.random() * 14, -6.5 + Math.random() * 10, Math.random()], i * 4);
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N_MOTE * 3), 3));
+    mg.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
+    const V = () => new THREE.Vector3();
+    this.moteU = { uT: { value: 0 }, uPx: { value: 1 }, uLamp: { value: RIG.map(V) }, uDir: { value: RIG.map(V) }, uCol: { value: RIG.map(V) },
+      uLen: { value: RIG.map(() => 1) }, uRad: { value: RIG.map(() => 1) } };
+    this.motes = new THREE.Points(mg, new THREE.ShaderMaterial({ uniforms: this.moteU, vertexShader: MOTE_VS, fragmentShader: MOTE_FS,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.motes.frustumCulled = false; this.motes.renderOrder = 4; S.add(this.motes);
 
     // sweep beams from behind the wall (the drop)
     this.sweeps = [];
@@ -369,6 +409,16 @@ export default class Band extends Section {
       F.uPoolCol.value[i].copy(bu.uCol.value);
     }
     this.animateGear(t, dt, live);
+
+    // ---- haze: each mote takes the colour of the spot it drifts through ----
+    const M = this.moteU; M.uT.value = t; M.uPx.value = this.ctx.renderer.getPixelRatio() * this.ctx.size.h / 1080;
+    this.rig.forEach((r, i) => {
+      M.uLamp.value[i].copy(r.beam.position);
+      M.uDir.value[i].set(0, -1, 0).applyQuaternion(r.beam.quaternion);
+      M.uLen.value[i] = r.beamU.uLen.value; M.uRad.value[i] = r.r;
+      const c = r.beamU.uCol.value, k = r.beamU.uI.value * 1.2;
+      M.uCol.value[i].set(c.r * k, c.g * k, c.b * k);
+    });
 
     // ---- sweep beams (the drop) ----
     this.sweeps.forEach((s, i) => {
