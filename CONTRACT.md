@@ -29,7 +29,7 @@ Ask for any shared change (core/, main.js, content.js, styles.css, media registr
 | 1 Opening | `src/sections/title/`, `film/`, `prayer/` | `sec/opening` |
 | 2 Thought + skits + backdrops | `src/sections/thought/`, `skit/`, `backdrop/` | `sec/thought-roleplay` |
 | 3 Band | `src/sections/band/` | `sec/band` |
-| 4 Dance → anthem | `src/sections/dance/`, `thanks/`, `anthem/` | `sec/finale` |
+| 4 Thank you → anthem (dance removed 11 Dec; `dance/` kept for its shared fx) | `thanks/`, `anthem/` | `sec/finale` |
 | shared | `src/sections/_shared/` (TrackDeck music button, Shatter 3D seam, Cine sound design) | any |
 
 Your section's own media/audio files go in `public/media/<section>/`. Push to your branch only; the integrator merges to `main`.
@@ -60,9 +60,9 @@ Every transition carries one element from the slide before into the next, like a
 3. **Prayer → Thought** (task 1 leaves, task 2 enters): prayer's `leave()` ends with the sunrise drawn in to **one warm dawn glow (`#ffd59a` core) on near-black, centred, about 25 % of screen height**. Thought's `enter()` catches that light on its first sheet of paper.
 Running order (Dec 2026): Title, Film, Prayer, Thought, Skit 1, Skit 1 backdrops, Band, Skit 2, Skit 2 backdrops, Thank you, Anthem. (Dance removed 11 Dec: there is no dance in the assembly.)
 A backdrop section with no images listed in `content.backdrops` is skipped automatically.
-4. **Thought → Skit 1 → backdrops → Band → Skit 2 → backdrops → Dance**: each incoming section breaks the previous slide's last frame
+4. **Thought → Skit 1 → backdrops → Band → Skit 2 → backdrops**: each incoming section breaks the previous slide's last frame
    (`from.tex`) into 3D glass shards with `_shared/shatter.js` (skits: explode outward; backdrops: peel toward the camera; band:
-   implode into the singularity; dance: burst). On a dev jump (`from.tex` null) each section starts on its own.
+   implode into the singularity). On a dev jump (`from.tex` null) each section starts on its own.
    Exceptions (Dec 11): **Band → Skit 2**: the band's last frame is sucked down a 3D vortex into one hot star
    (`_shared/exits.js`), and Skit 2 (`src/sections/skit2/`, rule cards stamped OUTDATED flipping to new roles) takes it.
    **Skit 2 → Thank you**: the rule wall burns away into rising embers (the Embers exit the Dance used). **Backdrops**: after the peel, each picture drops in from above on two fly lines with a pulley
