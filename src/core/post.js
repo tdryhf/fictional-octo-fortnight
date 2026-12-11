@@ -55,6 +55,15 @@ export class Post {
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.renderPass); this.composer.addPass(this.bloom); this.composer.addPass(this.grade);
     this.fade = 0;      // global blackout 0..1, driven by the show (B key, start screen)
+    this.noBloom = false; // set when bloom's shaders won't build on this GPU
+    this.direct = false;  // set when the grade shader won't build: draw the scene straight to the screen
+  }
+  /** Fall back gracefully when one of our own passes can't run on this GPU (a black screen is the worst case). */
+  checkBroken(broken) {
+    const b = this.bloom;
+    const bloomMats = [b.materialHighPassFilter, b.compositeMaterial, b.blendMaterial, b.copyMaterial, ...(b.separableBlurMaterials || [])].filter(Boolean);
+    if (!this.noBloom && bloomMats.some(broken)) { this.noBloom = true; console.warn('bloom is off: its shader failed on this GPU'); }
+    if (!this.direct && broken(this.grade.material)) { this.direct = true; console.warn('grading is off: its shader failed on this GPU'); }
   }
   setSize(w, h) {
     this.composer.setSize(w, h);
@@ -63,13 +72,22 @@ export class Post {
   }
   render(section, time) {
     const p = { ...POST_DEFAULTS, ...(section.post || {}) };
+    if (this.direct) return this.renderDirect(section, p);
     this.renderPass.scene = section.scene; this.renderPass.camera = section.camera;
-    this.bloom.enabled = p.bloom > 0.001;
+    this.bloom.enabled = p.bloom > 0.001 && !this.noBloom;
     this.bloom.strength = p.bloom; this.bloom.radius = p.bloomRadius; this.bloom.threshold = p.bloomThreshold;
     const u = this.grade.uniforms;
     u.uExposure.value = p.exposure; u.uToneMap.value = p.toneMap; u.uVignette.value = p.vignette;
     u.uGrain.value = p.grain; u.uSat.value = p.saturation; u.uTime.value = time;
     u.uFade.value = Math.min(1, this.fade + (p.fade || 0));
     this.composer.render();
+  }
+  renderDirect(section, p) {
+    const r = this.renderer;
+    r.setRenderTarget(null);
+    if (Math.min(1, this.fade + (p.fade || 0)) > 0.98) { r.setClearColor(0x000000, 1); r.clear(); return; }
+    const tm = r.toneMapping, ex = r.toneMappingExposure;
+    r.toneMapping = p.toneMap ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; r.toneMappingExposure = p.exposure;
+    try { r.render(section.scene, section.camera); } finally { r.toneMapping = tm; r.toneMappingExposure = ex; }
   }
 }

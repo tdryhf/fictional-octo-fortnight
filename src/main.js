@@ -28,6 +28,16 @@ class Show {
     this.renderer.setSize(this.size.w, this.size.h, false);
     this.post = new Post(this.renderer);
     this.post.setSize(this.size.w * this.pixelRatio, this.size.h * this.pixelRatio);
+    // A shader this GPU can't build draws nothing; on the hall PC that reads as a black slide. Note every
+    // failure (with the driver's log) so the frame loop can hide just the broken objects and carry on.
+    this.shaderFail = 0;
+    this.renderer.debug.onShaderError = (gl, program, vs, fs) => {
+      this.shaderFail++;
+      const log = (sh) => (gl.getShaderInfoLog(sh) || '').trim();
+      console.error('shader failed on this GPU', { program: (gl.getProgramInfoLog(program) || '').trim(), vertex: log(vs), fragment: log(fs) });
+    };
+    canvas.addEventListener('webglcontextlost', () => { this.contextLost = true; console.error('WebGL context lost: waiting for the browser to restore it'); });
+    canvas.addEventListener('webglcontextrestored', () => { this.contextLost = false; console.warn('WebGL context restored'); });
     this.audio = new ShowAudio();
     this.media = new Media(this.audio);
     this.overlayRoot = document.getElementById('overlay');
@@ -101,6 +111,24 @@ class Show {
     } catch (e) { console.warn('warm-up failed', s.constructor.id, e); }
     r.setRenderTarget(null);
     for (const o of hidden) o.visible = false;
+    this.hideBroken(s);
+  }
+
+  /** True when this material's program failed to link on this GPU. */
+  brokenMat(m) {
+    const p = this.renderer.properties.get(m).currentProgram;
+    return !!(p && p.diagnostics && p.diagnostics.runnable === false);
+  }
+  /** Take objects whose shader won't build out of the picture, so the rest of the slide still draws. */
+  hideBroken(s) {
+    s.scene.traverse((o) => {
+      if (o.userData.brokenShader || !o.material) return;
+      const bad = [].concat(o.material).find((m) => this.brokenMat(m));
+      if (!bad) return;
+      o.userData.brokenShader = true; o.layers.disableAll();
+      console.warn('hid an object whose shader failed on this GPU', s.constructor.id, o.name || o.type, bad.name || bad.type);
+    });
+    this.post.checkBroken((m) => this.brokenMat(m));
   }
 
   async start(i, step = 0) {
@@ -131,6 +159,7 @@ class Show {
       // drawing, and let the next click move past it.
       try { this.cur.update(this.cur.time, dt); } catch (e) { this.fault(e); }
       try { this.post.render(this.cur, this.time); } catch (e) { this.fault(e); }
+      if (this.shaderFail !== this._shaderSeen) { this._shaderSeen = this.shaderFail; this.hideBroken(this.cur); }
     }
   }
   fault(e) {

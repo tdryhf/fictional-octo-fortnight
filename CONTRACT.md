@@ -15,6 +15,9 @@ Ask for any shared change (core/, main.js, content.js, styles.css, media registr
 - Vite 5 + three.js 0.170 (plain JS modules, no React). Fonts from @fontsource (offline). No CDN anything.
 - `npm i && npm run dev` → http://127.0.0.1:5173. Keys: → / Space / click = next, ← = back, F fullscreen, M mute,
   B blackout, 1–9 jump to section, H hud, Q toggles pixel ratio.
+- If a shader won't build on the hall PC's GPU, `main.js` hides only the objects using it (`userData.brokenShader`),
+  turns bloom off if bloom's shaders fail, and draws straight to the screen if the grade pass fails, so a slide is
+  never left black. The driver's log goes to the console as "shader failed on this GPU". Test: `node tools/_shaderfail.mjs`.
 - Jump straight to your section: `/?s=band&step=2&t=3` (`t` = simulate seconds).
 - Screenshots: `node tools/shot.mjs <section> <step> <seconds> [out.png] [WxH]` (dev server running). Use them to check
   every step; post stills in your thread. Needs a headless Chromium: set `CHROME=<path>`. If your container has none,
