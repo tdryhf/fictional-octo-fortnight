@@ -52,10 +52,12 @@ export const content = {
     skit2: [],
   },
 
-  // THE BAND: no names, no instruments, no intro. Put the backing track at public/media/band/track.mp3
-  // (or list another path first). P plays/pauses; the on-screen button does too.
+  // THE BAND: a concert stage. The title rises, then each instrument rides up on its lift under a spotlight.
+  // Put the backing track at public/media/band/track.mp3 (or list another path first). P plays/pauses; the button does too.
   band: {
-    hero: ['CLASS 8I', 'LIVE'],
+    kicker: 'Class 8I presents',
+    hero: 'THE BAND',
+    labels: { drums: 'Drums', guitar: 'Guitar', bass: 'Bass', vocals: 'Vocals' },   // captions under the gear
     track: ['media/band/track.mp3', 'media/band/track.m4a', 'media/band/track.wav', 'media/band/track.ogg'],
     bpm: 101,                                   // only drives the simulated beat when there is no file yet
   },

@@ -3,7 +3,7 @@
 import Title from './title/index.js';
 import Film from './film/index.js';
 import Prayer from './prayer/index.js';
-import Thought from './thought/index.js';
+import Thought from './thought/hall.js';          // 3D hall (the old press version stays in thought/index.js)
 import { makeSkit } from './skit/index.js';
 import { makeBackdrop } from './backdrop/index.js';
 import Band from './band/index.js';

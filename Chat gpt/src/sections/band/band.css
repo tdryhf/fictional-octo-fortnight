@@ -1,0 +1,95 @@
+/* The Band: role stations in the walk, then an open ensemble invitation on the stage. */
+.band-layer { position: absolute; inset: 0; pointer-events: none; color: var(--paper); overflow: hidden; isolation: isolate; }
+.band-layer::before {
+  content: ""; position: absolute; z-index: 0; inset: 38% -12% -24%; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 16% 78%, #10dcff5c 0, transparent 43%),
+    radial-gradient(ellipse at 82% 86%, #ff35c65c 0, transparent 46%),
+    radial-gradient(ellipse at 49% 70%, #8956ff45 0, transparent 52%),
+    linear-gradient(180deg, transparent, #151d7040 40%, #24105726);
+  background-size: 170% 170%; background-position: 12% 50%; mix-blend-mode: screen;
+  opacity: .46; animation: band-runway-drift 18s ease-in-out infinite alternate;
+}
+.band-layer::after {
+  content: ""; position: absolute; z-index: 0; inset: 43% -10% -15%; pointer-events: none;
+  background: repeating-linear-gradient(106deg, transparent 0 17vw, #8adfff16 17.08vw 17.18vw, transparent 17.28vw 30vw);
+  opacity: .34; mask-image: linear-gradient(180deg, transparent, #000 30%, #000 90%, transparent);
+  animation: band-light-rake 12s linear infinite;
+}
+.band-card {
+  position: absolute; z-index: 2; left: 50%; bottom: 10vh; width: min(68vw, 920px); text-align: center;
+  padding: 2.2vh 3vw 2.5vh; border: 1px solid #9eeaffad;
+  background: linear-gradient(112deg, #172b72ed, #431b75e8 48%, #07517add);
+  box-shadow: inset 0 0 2.5vh #4cdffff0, inset 0 0 5.8vh #d250ff26, 0 1.2vh 4vh #08143c88;
+  backdrop-filter: blur(14px) saturate(1.35);
+  clip-path: polygon(3% 0, 97% 0, 100% 50%, 97% 100%, 3% 100%, 0 50%);
+  opacity: 0; transform: translate(-50%, 2.2vh) scale(.97); filter: blur(9px);
+  transition: opacity .65s var(--silk), transform .9s var(--silk), filter .7s var(--silk);
+}
+.band-card.on { opacity: 1; transform: translate(-50%, 0) scale(1); filter: none; }
+.band-role-label { font: 700 1.9vh/1 var(--mono); letter-spacing: .38em; color: #9dd9ff; }
+.band-card .role { margin-top: .7vh; font: 900 clamp(36px, 8vh, 92px)/.9 var(--display); letter-spacing: .04em; color: #fff;
+  text-shadow: 0 0 1.4vh #f4c1ffbd, 0 0 3.5vh #68d9ff68; }
+.band-pick, .band-choices button {
+  pointer-events: auto; cursor: pointer; color: #f5f6ff; font: 700 1.8vh/1 var(--mono); letter-spacing: .08em;
+  padding: 1.2vh 1.4vw; border: 1px solid #96dfff9c; border-radius: 99px;
+  background: linear-gradient(120deg, #2958c4c9, #7725a8c9 48%, #067aa8d1); background-size: 220% 100%;
+  box-shadow: inset 0 0 1.3vh #a0edff48, 0 0 1.4vh #39c2ff3b;
+  transition: transform .25s ease, color .25s ease, border-color .25s ease, background .25s ease, box-shadow .25s ease;
+}
+.band-pick { margin-top: 1.5vh; }
+.band-pick:hover, .band-choices button:hover { transform: translateY(-2px) scale(1.04); border-color: #fff; background-position: 100% 50%; box-shadow: 0 0 2vh #60d8ffad; }
+.band-pick.selected, .band-choices button.selected { color: #170d31; background: linear-gradient(115deg, #fff4ac, #ff8ce1 52%, #63ddff); border-color: #fff; box-shadow: 0 0 2.4vh #ff95eea6; }
+.band-title {
+  position: absolute; z-index: 2; left: 0; right: 0; top: 7vh; text-align: center; color: #f9f6ff;
+  opacity: 0; transform: perspective(1100px) rotateX(-52deg) translateY(2.4vh) scale(.93); transform-origin: 50% 100%;
+  filter: drop-shadow(0 2.2vh 2vh #100a22a8);
+  transition: opacity .8s var(--silk), transform 1.9s cubic-bezier(.16,.8,.17,1);
+}
+.band-title::after {
+  content: ""; position: absolute; left: 23%; right: 23%; bottom: -.85vh; height: 2px;
+  background: linear-gradient(90deg, transparent, #53edff, #f853dc 48%, #ffd776 72%, transparent);
+  background-size: 220% 100%; opacity: 0; box-shadow: 0 0 1.2vh #55dbff, 0 0 2.2vh #dc50ff;
+}
+.band-title.on { opacity: 1; transform: perspective(1100px) rotateX(0) translateY(0) scale(1); }
+.band-title.on::after { opacity: .95; animation: band-title-scan 5.4s cubic-bezier(.6,0,.22,1) infinite 1.1s; }
+.band-name { font: 400 clamp(60px, 13.8vh, 168px)/.92 var(--display); letter-spacing: .045em;
+  background: linear-gradient(104deg, #fff 4%, #e0fcff 18%, #fff5af 30%, #ff90e0 51%, #70e6ff 72%, #c6a2ff 87%, #fff 98%);
+  background-size: 220% 100%; animation: band-spectrum-sweep 12s ease-in-out infinite alternate;
+  color: transparent; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: .8px #fff; text-shadow: 0 0 1.2vh #fff9, 0 0 2.6vh #ef6bffad, 0 .35vh .85vh #10071f; }
+.band-tag {
+  position: absolute; z-index: 2; left: 0; right: 0; top: 27vh; text-align: center;
+  font: 500 3.5vh/1.1 var(--sans); letter-spacing: .03em; color: #eff7ff; text-shadow: 0 0 2vh #12102a;
+  opacity: 0; transform: translateY(1vh); transition: opacity 1.2s var(--silk), transform 1.6s var(--silk);
+}
+.band-tag.on { opacity: 1; transform: none; }
+.band-choices {
+  position: absolute; z-index: 2; left: 50%; bottom: 5.8vh; display: flex; justify-content: center; gap: 1vw; flex-wrap: wrap;
+  width: min(90vw, 1080px); transform: translate(-50%, 1.2vh); opacity: 0;
+  transition: opacity .8s var(--silk), transform 1s var(--silk);
+}
+.band-choices.on { opacity: 1; transform: translate(-50%, 0); }
+.band-choices button { min-width: 12vw; padding: 1.35vh 1.6vw; }
+.band-track { position: absolute; z-index: 2; right: 3vw; bottom: 3vh; pointer-events: auto; color: #fff; font: 700 1.6vh var(--mono); letter-spacing: .18em; }
+.band-track:hover { color: #9fe7ff; }
+.band-hint { display: none; }
+.band-layer.fade-all > * { opacity: 0 !important; transition: opacity .45s ease !important; }
+.band-layer.fade-all::before, .band-layer.fade-all::after { opacity: 0; transition: opacity .45s ease; }
+
+@keyframes band-runway-drift { 0% { background-position: 0% 42%; } 100% { background-position: 100% 58%; } }
+@keyframes band-light-rake { from { transform: translateX(-1.5%); } to { transform: translateX(1.5%); } }
+@keyframes band-spectrum-sweep { from { background-position: 4% 50%; } to { background-position: 96% 50%; } }
+@keyframes band-title-scan { 0% { background-position: 0% 50%; transform: scaleX(.35); } 42% { background-position: 90% 50%; transform: scaleX(1); } 100% { background-position: 100% 50%; transform: scaleX(.35); } }
+
+@media (max-width: 700px) {
+  .band-card { width: 90vw; }
+  .band-choices { bottom: 4vh; gap: 1vh; }
+  .band-choices button { min-width: 38vw; }
+  .band-title { top: 5vh; }
+  .band-tag { top: 22vh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band-layer::before, .band-layer::after, .band-name, .band-title.on::after { animation-duration: 36s; }
+}

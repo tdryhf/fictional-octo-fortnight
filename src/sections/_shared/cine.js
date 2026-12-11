@@ -129,6 +129,82 @@ export class Cine {
     };
   }
 
+  /* ---- sounds that belong to one seam each (named for the thing they are, not a generic swoosh) ---- */
+
+  /** Paper ripping: a dry crackle (noise chopped into tiny random grains) that runs for dur, brightening. */
+  tear(delay = 0, dur = 0.35, gain = 0.5) {
+    const ac = this.ac, t = this.at(delay);
+    const n = this._noise(t, dur + 0.1), hp = ac.createBiquadFilter(), bp = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner();
+    hp.type = 'highpass'; hp.frequency.value = 700;
+    bp.type = 'peaking'; bp.frequency.setValueAtTime(1800, t); bp.frequency.linearRampToValueAtTime(4200, t + dur); bp.gain.value = 8;
+    g.gain.setValueAtTime(0.0001, t);
+    // the fibres: grains 4-14 ms apart, random level, so it crackles instead of hissing
+    let x = t, s = 0x2545f491;
+    while (x < t + dur) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; const r = (s >>> 0) / 4294967296;
+      g.gain.setValueAtTime(gain * (0.25 + 0.75 * r) * (0.6 + 0.4 * (x - t) / dur), x); g.gain.setValueAtTime(0.0001, x + 0.002 + r * 0.004); x += 0.004 + r * 0.01; }
+    p.pan.setValueAtTime(0, t); p.pan.linearRampToValueAtTime(0.15, t + dur);
+    n.connect(hp).connect(bp).connect(g).connect(p); this._send(p, 0.5);
+    // the paper body: a low papery thump as it gives
+    const b = this._noise(t, 0.2), lp = ac.createBiquadFilter(), bg = ac.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = 600; this._env(bg, t, 0.004, gain * 0.5, 0.02, 0.15); b.connect(lp).connect(bg); this._send(bg, 0.4);
+  }
+
+  /** A hand clap (three noise flams and a short room), for a dancer's count-in. */
+  clap(delay = 0, gain = 0.5, pan = 0) {
+    const ac = this.ac, t = this.at(delay);
+    const n = this._noise(t, 0.3), bp = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner();
+    bp.type = 'bandpass'; bp.frequency.value = 1150; bp.Q.value = 1.1; p.pan.value = pan;
+    g.gain.setValueAtTime(0.0001, t);
+    [0, 0.011, 0.022].forEach((o, i) => { g.gain.setValueAtTime(gain * (i === 2 ? 1 : 0.7), t + o); g.gain.exponentialRampToValueAtTime(0.02, t + o + 0.009); });
+    g.gain.setValueAtTime(gain * 0.9, t + 0.033); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.21);
+    n.connect(bp).connect(g).connect(p); this._send(p, 0.9);
+  }
+
+  /** Gravity: a sub that sinks, and air that spins faster and faster around the listener (frame dragging),
+   *  swelling to a hard stop: the silence before a star detonates. */
+  vortex(delay = 0, dur = 1.8, gain = 0.5) {
+    const ac = this.ac, t = this.at(delay), end = t + dur;
+    const o = ac.createOscillator(), og = ac.createGain();
+    o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(34, end);
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.55 * gain, end - 0.05); og.gain.linearRampToValueAtTime(0.0001, end);
+    o.connect(og); this._send(og, 0.1); o.start(t); o.stop(end + 0.05);
+    // the swirl: band-passed noise on an auto-panner whose rate climbs from 0.6 to 9 turns a second
+    const n = this._noise(t, dur), bp = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner();
+    bp.type = 'bandpass'; bp.Q.value = 3; bp.frequency.setValueAtTime(260, t); bp.frequency.exponentialRampToValueAtTime(1900, end);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45 * gain, end - 0.06); g.gain.linearRampToValueAtTime(0.0001, end);
+    const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.setValueAtTime(0.6, t); lfo.frequency.exponentialRampToValueAtTime(9, end); lg.gain.value = 0.9;
+    lfo.connect(lg).connect(p.pan); lfo.start(t); lfo.stop(end + 0.05);
+    n.connect(bp).connect(g).connect(p); this._send(p, 0.8);
+    // a glassy Doppler whine that bends down as the light falls in
+    const w = ac.createOscillator(), wg = ac.createGain(); w.type = 'triangle';
+    w.frequency.setValueAtTime(1400, t + dur * 0.3); w.frequency.exponentialRampToValueAtTime(220, end);
+    wg.gain.setValueAtTime(0.0001, t + dur * 0.3); wg.gain.exponentialRampToValueAtTime(0.05 * gain, end - 0.1); wg.gain.linearRampToValueAtTime(0.0001, end);
+    w.connect(wg); this._send(wg, 1.4); w.start(t + dur * 0.3); w.stop(end + 0.05);
+  }
+
+  /** A string of light pulled taut: a bright tone that slides up an octave and a fifth and rings. */
+  zing(delay = 0, from = 330, to = 990, gain = 0.12) {
+    const ac = this.ac, t = this.at(delay);
+    [0, 7].forEach((dt, i) => {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = i ? 'sine' : 'triangle'; o.detune.value = dt;
+      o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + 0.32);
+      const vib = ac.createOscillator(), vg = ac.createGain(); vib.frequency.value = 6.5; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(to * 0.008, t + 0.8);
+      vib.connect(vg).connect(o.frequency); vib.start(t); vib.stop(t + 2.4);
+      this._env(g, t, 0.01, gain / (i + 1), 0.25, 1.9); o.connect(g); this._send(g, 1.6); o.start(t); o.stop(t + 2.4);
+    });
+  }
+
+  /** Theatre flying: hemp rope running through a pulley (a rapid tremolo of filtered noise) for dur. */
+  pulley(delay = 0, dur = 0.9, gain = 0.3, up = true) {
+    const ac = this.ac, t = this.at(delay);
+    const n = this._noise(t, dur), bp = ac.createBiquadFilter(), g = ac.createGain(), am = ac.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 4; bp.frequency.setValueAtTime(up ? 520 : 760, t); bp.frequency.linearRampToValueAtTime(up ? 760 : 520, t + dur);
+    const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.type = 'square'; lfo.frequency.setValueAtTime(14, t); lfo.frequency.linearRampToValueAtTime(26, t + dur * 0.5); lfo.frequency.linearRampToValueAtTime(9, t + dur);
+    lg.gain.value = 0.5; am.gain.value = 0.5; lfo.connect(lg).connect(am.gain); lfo.start(t); lfo.stop(t + dur + 0.05);
+    this._env(g, t, 0.08, gain, dur - 0.25, 0.17);
+    n.connect(bp).connect(am).connect(g); this._send(g, 0.6);
+  }
+
   tick(delay = 0, f = 2400, gain = 0.06) {
     const ac = this.ac, t = this.at(delay);
     const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + 0.08);

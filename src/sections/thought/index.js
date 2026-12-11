@@ -8,19 +8,28 @@
 // The last line ("Don't die a copy.") arrives as a stack of photocopies that collapse into one
 // original.
 //
+// Entry (seam from the Prayer, which ends on one warm dawn glow, centred): the glow is SCREENED
+// into a halftone, the way a press turns a photograph into dots. The four ink plates (cyan,
+// magenta, yellow, black), each on its own screen angle (15, 75, 0, 45 degrees, the real ones),
+// slide apart from the centre to the four corners, shrinking to a point, and each becomes one
+// of the printer's registration marks. Then the press prints the title. From any other slide
+// the same thing happens to whatever bright thing was on screen.
 // Steps: 0 the title prints (THOUGHT / OF THE DAY) · 1 the title lifts away and the paragraph
 // prints line by line (no click per line) · 2 the paragraph steps back, the last line prints huge.
 // Text lives in src/content.js -> thought (paragraph wraps itself).
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, smoother, ease, invLerp } from '../../core/util.js';
-import { Shatter } from '../_shared/shatter.js';
+import { HeldFrame } from '../_shared/frame.js';
 import { Cine } from '../_shared/cine.js';
 import './thought.css';
 
 const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
 const DZ = 10, FOV = 40;
-const LINE_GAP = 0.78;          // seconds between paragraph lines
+const LINE_GAP = 0.78;
+const SPLIT_AT = 0.42, SPLIT_DUR = 0.95, SPLIT = [0, 0.07, 0.14, 0.21];   // plates C, M, Y, K leave the centre
+// where each plate lands, as the registration mark it becomes: C top-right, M bottom-left, Y bottom-right, K top-left
+const MARK_OF = [1, 2, 3, 0];          // seconds between paragraph lines
 const PASS = 0.11, PASS_DUR = 0.55;
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }';
@@ -48,6 +57,30 @@ void main(){
 const GHOST_FS = /* glsl */`
 uniform sampler2D tText; uniform float uOp; uniform vec3 uTint; varying vec2 vUv;
 void main(){ float a = texture2D(tText, vUv).r; gl_FragColor = vec4(uTint*a*uOp, a*uOp); }`;
+// the seam: the held frame, screened into four rotated halftone plates that fly to the corners
+const SEAM_FS = /* glsl */`
+uniform sampler2D tPrev; uniform float uAspect, uScreen, uCell, uOut; uniform vec2 uView;
+uniform vec2 uOff0, uOff1, uOff2, uOff3; uniform vec4 uSc;
+varying vec2 vUv;
+const vec3 C = vec3(0.1, 0.95, 1.0), M = vec3(1.0, 0.18, 0.86), Y = vec3(1.0, 0.92, 0.12), K = vec3(0.86, 0.8, 1.0);
+float lum(vec2 s){ if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0) return 0.0; return clamp(dot(texture2D(tPrev, s).rgb, vec3(0.2126, 0.7152, 0.0722))*1.7, 0.0, 1.0); }
+float plate(vec2 off, float sc, float ang){
+  vec2 d = vUv - 0.5 - off; d.x *= uAspect; d /= max(sc, 0.001); d.x /= uAspect;
+  float L = lum(0.5 + d);
+  vec2 fc = gl_FragCoord.xy; float a = radians(ang);
+  vec2 g = mat2(cos(a), -sin(a), sin(a), cos(a))*fc;
+  float cell = max(uCell*mix(1.0, 0.55, 1.0 - sc), 1.5);
+  vec2 q = mod(g, cell) - cell*0.5;
+  float r = cell*0.62*sqrt(L);
+  return smoothstep(r + 0.75, r - 0.75, length(q))*step(0.02, L);
+}
+void main(){
+  vec3 prev = texture2D(tPrev, vUv).rgb;
+  vec3 ink = C*plate(uOff0, uSc.x, 15.0) + M*plate(uOff1, uSc.y, 75.0) + Y*plate(uOff2, uSc.z, 0.0) + K*plate(uOff3, uSc.w, 45.0)*0.7;
+  ink *= 0.75*(1.0 - uOut);
+  float a = 1.0 - uScreen;
+  gl_FragColor = vec4(prev*a + ink*uScreen, a);
+}`;
 const BG_FS = /* glsl */`
 uniform float uT, uScan, uScanOn, uOn; uniform vec2 uView; varying vec2 vUv;
 void main(){
@@ -150,7 +183,10 @@ export default class Thought extends Section {
       m.renderOrder = 4; this.scene.add(m); this.ghosts.push({ m, u, i });
     }
     this.credit = mkPrint(c.author, '500 160px Inter', H * 0.05, -H * 0.24, { amp: 0.3, spacing: 0.18, ink: '#c9b9ff' });
-    this.shatter = new Shatter(this.camera, { cols: 32, rows: 18 });
+    this.seamU = { uScreen: { value: 0 }, uCell: { value: 2 }, uOut: { value: 0 }, uSc: { value: new THREE.Vector4(1, 1, 1, 1) },
+      uOff0: { value: new THREE.Vector2() }, uOff1: { value: new THREE.Vector2() }, uOff2: { value: new THREE.Vector2() }, uOff3: { value: new THREE.Vector2() } };
+    this.seam = new HeldFrame(this.camera, SEAM_FS, this.seamU);
+    this.marks = [...this.el.querySelectorAll('.rm')];     // tl, tr, bl, br
     this.cine = new Cine(this.ctx.audio, 'thought', { wet: 0.3 });
   }
   get sound() { return !SHOT && this.ctx.audio.ac.state === 'running'; }
@@ -163,11 +199,20 @@ export default class Thought extends Section {
     this.ctx.audio.bus('thought').gain.value = 1;
     this.prints.forEach((p) => { p.t0 = Infinity; });
     this.paraOut = Infinity; this.titleOut = Infinity; this.lastIn = Infinity;
-    const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'peel', origin: [0.5, 0.5], dur: 1.6 });
-    const t0 = had ? 1.0 : 0.3;
-    this.bgIn = had ? 0.6 : 0;
+    const had = this.seam.hold(this.ctx.renderer, from && from.tex);
+    this.seamT = had ? 0 : -10;
+    this.marksOn = had ? 0 : 4; this.marks.forEach((m) => m.classList.toggle('on', !had));
+    const t0 = had ? 1.75 : 0.3;
+    this.bgIn = had ? 1.15 : 0;
     this.title.forEach((p, i) => this.print(p, t0 + i * 0.35));
-    if (this.sound) { this.cine.whoosh(0, 1.4, -0.4, 0.4, 0.35); this.padStop?.(0.3); this.padStop = this.cine.pad([130.8, 196, 246.9, 329.6], 0.03, 1300); }
+    if (this.sound) {
+      this.padStop?.(0.3); this.padStop = this.cine.pad([130.8, 196, 246.9, 329.6], 0.03, 1300);
+      if (had) {
+        this.cine.shimmer(0.05, 261.6, 1.6, 0.035);                          // the light being screened
+        SPLIT.forEach((d, i) => this.cine.tick(SPLIT_AT + d + SPLIT_DUR, [2600, 2100, 3100, 1500][i], 0.05));   // each plate pins its corner
+        this.cine.impact(SPLIT_AT + SPLIT_DUR + 0.24, 0.22);                  // the sheet is registered
+      }
+    }
     this.el.classList.remove('th-out'); this.el.classList.add('th-in');
   }
 
@@ -175,7 +220,7 @@ export default class Thought extends Section {
     this.step = i;
     const t = this.time;
     if (instant) {
-      this.shatter.finish(); this.bgIn = -5;
+      this.endSeam(); this.bgIn = -5;
       this.title.forEach((p) => { p.t0 = t - 10; });
       this.titleOut = i >= 1 ? t - 10 : Infinity;
       this.para.forEach((p) => { p.t0 = i >= 1 ? t - 10 : Infinity; });
@@ -199,12 +244,37 @@ export default class Thought extends Section {
     if (!pending) return false;
     list.forEach((p) => { p.t0 = Math.min(p.t0, t - 3); });
     if (this.step === 2) this.lastIn = Math.min(this.lastIn, t - 3);
-    this.shatter.finish(); this.bgIn = Math.min(this.bgIn, t - 3);
+    this.endSeam(); this.bgIn = Math.min(this.bgIn, t - 3);
     return true;
+  }
+  endSeam() { this.seam.release(); this.seamT = -10; this.marksOn = 4; this.marks.forEach((m) => m.classList.add('on')); }
+
+  /** The dawn glow becomes print: screened, separated, pinned to the corners. */
+  seamUpdate(t) {
+    if (!this.seam.active) return;
+    this.seam.fit();
+    const k = t - this.seamT, U = this.seamU, A = this.camera.aspect;
+    U.uScreen.value = smoother(invLerp(0.0, 0.5, k));
+    U.uCell.value = lerp(1.5, this.seam.u.uView.value.y * 0.0105, smooth(invLerp(0.05, 0.6, k)));
+    const mx = 0.5 - 5.1 / (100 * A), my = 0.5 - 0.051;       // mark centres: 3vh + half a 4.2vh mark from each edge
+    const corners = [[-mx, my], [mx, my], [-mx, -my], [mx, -my]];   // tl, tr, bl, br (uv offsets from centre)
+    const sc = [0, 0, 0, 0];
+    SPLIT.forEach((d, i) => {
+      const e = ease.glide(invLerp(SPLIT_AT + d, SPLIT_AT + d + SPLIT_DUR, k));
+      const [cx, cy] = corners[MARK_OF[i]];
+      // a slight curve: each plate swings out wide before it settles, like a sheet sliding off a stack
+      const bow = Math.sin(e * Math.PI) * 0.06;
+      U['uOff' + i].value.set(cx * e + cy * bow * 0.6, cy * e - cx * bow * 0.6);
+      sc[i] = lerp(1, 0.11, Math.pow(e, 0.8));
+      if (e >= 1 && this.marksOn <= i) { this.marksOn = i + 1; this.marks[MARK_OF[i]].classList.add('on'); }
+    });
+    U.uSc.value.set(sc[0], sc[1], sc[2], sc[3]);
+    U.uOut.value = smooth(invLerp(SPLIT_AT + SPLIT_DUR + 0.1, SPLIT_AT + SPLIT_DUR + 0.6, k));
+    if (U.uOut.value >= 1) this.seam.release();
   }
 
   update(t, dt) {
-    this.shatter.update(dt);
+    this.seamUpdate(t);
     const pr = this.ctx.show.pixelRatio;
     this.bgU.uT.value = t; this.bgU.uView.value.set(this.ctx.size.w * pr, this.ctx.size.h * pr);
     this.bgU.uOn.value = smooth(invLerp(this.bgIn, this.bgIn + 1, t));
@@ -249,11 +319,11 @@ export default class Thought extends Section {
   }
 
   async leave() {
+    // the sheet is pulled taut for the next slide to tear: a small push in and a breath of tension
     this.el.classList.add('th-out');
-    if (this.sound) this.cine.whoosh(0, 0.8, -0.5, 0.5, 0.3);
-    await this.ctx.anim(0.7, (k) => { this.camera.position.z = DZ - k * 1.2; });
+    await this.ctx.anim(0.6, (k) => { this.camera.position.z = DZ - k * 0.5; }, ease.silk);
     return null;
   }
   exit() { this.padStop?.(1); this.padStop = null; if (this.sound) this.ctx.audio.fade('thought', 0, 1); this.el.style.display = 'none'; }
-  resize(w, h) { super.resize(w, h); this.shatter?.fit(); }
+  resize(w, h) { super.resize(w, h); this.seam?.fit(); }
 }

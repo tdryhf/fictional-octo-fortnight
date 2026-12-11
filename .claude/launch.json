@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "dev-5174",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--host", "127.0.0.1", "--port", "5174", "--strictPort"],
+      "port": 5174
+    },
+    {
+      "name": "chat-gpt-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["Chat gpt/node_modules/vite/bin/vite.js", "Chat gpt", "--host", "127.0.0.1", "--port", "5175", "--strictPort"],
+      "port": 5175
+    }
+  ]
+}

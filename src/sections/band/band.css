@@ -1,3 +1,28 @@
-/* The band: almost everything is WebGL. The DOM only carries the play deck (see _shared/track.css). */
-[data-section="band"] .trk { bottom: 6vh; }
-[data-section="band"].band-out .trk { opacity: 0; }
+/* The band: the stage is WebGL. The DOM carries the kicker over the title, the captions under the
+   gear (placed every frame by projecting a point on the stage), and the play deck, parked
+   bottom-right so the vocal mic at front centre stays clear. */
+[data-section="band"] .bd-kicker,
+[data-section="band"] .bd-lab { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; will-change: transform; }
+
+[data-section="band"] .bd-kicker { font-family: var(--mono); font-weight: 700; text-transform: uppercase;
+  font-size: clamp(11px, 1.55vh, 20px); letter-spacing: 1.1em; padding-left: 1.1em; color: #ffd9bf;
+  text-shadow: 0 0 1.2vh rgba(255, 110, 60, .55); opacity: 0; transition: opacity 1s var(--silk), letter-spacing 1.6s var(--silk); }
+[data-section="band"] .bd-kicker.on { opacity: .9; letter-spacing: .62em; padding-left: .62em; }
+
+[data-section="band"] .bd-lab { display: flex; flex-direction: column; align-items: center; gap: .9vh; opacity: 0;
+  transition: opacity .8s var(--silk); }
+[data-section="band"] .bd-lab i { display: block; width: 0; height: 1px; background: linear-gradient(90deg, transparent, #ffb48a, transparent);
+  transition: width 1s var(--silk); }
+[data-section="band"] .bd-lab span { font-family: var(--mono); font-weight: 400; text-transform: uppercase; font-size: clamp(10px, 1.35vh, 17px);
+  letter-spacing: .5em; padding-left: .5em; color: #f2e4d8; text-shadow: 0 0 .8vh rgba(0, 0, 0, .9); transform: translateY(.6vh);
+  transition: transform 1s var(--silk); }
+[data-section="band"] .bd-lab.on { opacity: .85; }
+[data-section="band"] .bd-lab.on i { width: 7vh; }
+[data-section="band"] .bd-lab.on span { transform: none; }
+[data-section="band"].bd-live .bd-lab.on { opacity: .5; }
+
+[data-section="band"] .trk { left: auto; right: 1.2vw; bottom: 1.2vh; gap: 1vh; transform: translate(0, 4vh) scale(.6); transform-origin: 100% 100%; }
+[data-section="band"] .trk.trk-in { transform: translate(0, 0) scale(.6); }
+[data-section="band"].bd-out .trk,
+[data-section="band"].bd-out .bd-kicker,
+[data-section="band"].bd-out .bd-lab { opacity: 0; }

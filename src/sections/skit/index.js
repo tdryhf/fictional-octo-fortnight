@@ -10,13 +10,19 @@
 //   * behind it, rows of stereotypes stream left to right on tilted planes at different depths;
 //     as a phrase crosses the seam it turns from the old saying into its rewrite
 //     ("BOYS DON'T CRY" -> "BOYS CAN CRY")
-// Steps: 0 the previous slide blows apart in 3D and the seam tears open the two worlds, the title
-//        lands; 1 THE PRESENT WINS: the seam sweeps across the whole screen, every phrase is
+// Entry: the seam of light is always made out of the slide before.
+//   from the Thought of the Day (a printed sheet): the page is TORN down the middle. The rip runs
+//        top to bottom with a crackle, the two halves are pulled apart; the left half ages into
+//        sepia (it becomes the PAST), the right half goes dark glass and neon (the PRESENT), and
+//        the ragged gap between them is where the seam burns.
+//   from the Band (its last frame is one bright star, centred): the star is PULLED TAUT into a
+//        vertical string of light, top and bottom at once, and that string is the seam.
+// Steps: 0 the seam opens the two worlds, the title lands; 1 THE PRESENT WINS: the seam sweeps across the whole screen, every phrase is
 //        rewritten at once, the hero becomes fully new.
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, smoother, ease, invLerp } from '../../core/util.js';
-import { Shatter } from '../_shared/shatter.js';
+import { HeldFrame } from '../_shared/frame.js';
 import { Cine } from '../_shared/cine.js';
 
 const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
@@ -72,8 +78,8 @@ void main(){
   float a = texture2D(tPast, uv).r, b = texture2D(tNow, uv).r;
   float edge = smoothstep(0.0, 0.08, vUv.x)*smoothstep(1.0, 0.92, vUv.x);
   vec3 past = sepia(0.75)*a*0.75;
-  vec3 pres = now(vUv.x*1.3 - uT*0.1)*b*1.05;
-  vec3 col = mix(past, pres, s);
+  vec3 pres = now(vUv.x*1.3 - uT*0.1)*b*0.85;
+  vec3 col = min(mix(past, pres, s), vec3(0.9));
   float al = mix(a, b, s)*edge*uOp;
   gl_FragColor = vec4(col*edge*uOp, al);
 }`;
@@ -88,12 +94,67 @@ void main(){
   float a = texture2D(tPast, vUv).r;
   float b = texture2D(tNow, vUv).r, br = texture2D(tNow, vUv + o).r, bb = texture2D(tNow, vUv - o).r;
   vec3 past = sepia(0.95)*a*0.95 + vec3(0.3, 0.15, 0.05)*texture2D(tPast, vUv + vec2(0.003, -0.006)).r*0.4;
-  vec3 pres = vec3(br, b, bb)*mix(vec3(1.0), now(vUv.x*0.8 + uT*0.08), 0.6)*1.2;
+  vec3 pres = vec3(br, b, bb)*mix(vec3(1.0), now(vUv.x*0.8 + uT*0.08), 0.6)*0.9;
   vec3 col = mix(past, pres, s);
   float al = max(mix(a, max(b, max(br, bb)), s), 0.0);
   // the landing: a white flash that burns off the letters
-  col += vec3(1.0)*al*(1.0 - uIn)*2.0;
+  col += vec3(1.0)*al*(1.0 - uIn)*0.6;
+  col = min(col, vec3(0.9 + 0.3*(1.0 - uIn)));     // settled type stays under the bloom threshold: crisp, no haze
   gl_FragColor = vec4(col*uOp, al*uOp);
+}`;
+// seam in from a printed page: the sheet rips along a ragged vertical line and the halves part
+const TEAR_FS = /* glsl */`
+uniform sampler2D tPrev; uniform float uAspect, uStress, uRip, uPart, uAge; uniform vec3 uA, uB;
+varying vec2 vUv;
+float h11(float x){ return fract(sin(x*127.1)*43758.5453); }
+float vn(float x){ float i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f); return mix(h11(i), h11(i + 1.0), f); }
+float tearX(float y){ return 0.5 + (vn(y*7.0) - 0.5)*0.03 + (vn(y*31.0 + 4.0) - 0.5)*0.012 + (vn(y*140.0 + 9.0) - 0.5)*0.004; }
+vec2 rot(vec2 p, vec2 o, float a){ p -= o; p.x *= uAspect; p = mat2(cos(a), -sin(a), sin(a), cos(a))*p; p.x /= uAspect; return p + o; }
+vec3 sepia(vec3 c){ float l = dot(c, vec3(0.3, 0.59, 0.11)); return mix(vec3(0.16, 0.09, 0.04), vec3(1.0, 0.84, 0.58), l*1.2); }
+// one half: undo its motion to find where on the sheet this pixel came from
+vec4 piece(vec2 uv, float s){                       // s = -1 left, +1 right
+  float off = uPart*uPart*0.75, ang = -s*uPart*0.16;
+  vec2 piv = vec2(s < 0.0 ? 0.0 : 1.0, 1.0);    // each half hinges on its outer top corner, as if pulled by a hand there
+  vec2 src = rot(uv - vec2(s*off, -uPart*uPart*0.05), piv, -ang);
+  if (src.x < 0.0 || src.x > 1.0 || src.y < 0.0 || src.y > 1.0) return vec4(0.0);
+  float tx = tearX(src.y);
+  float d = (src.x - tx)*s;                    // > 0 on this half's side of the tear
+  float ripped = step(1.0 - uRip, src.y);
+  if (d < 0.0 && ripped > 0.5) return vec4(0.0);
+  // tension before the rip: the sheet crinkles toward the line
+  vec2 pull = vec2(-s*uStress*0.004*exp(-abs(src.x - tx)*60.0), 0.0);
+  vec3 c = texture2D(tPrev, src + pull).rgb;
+  c *= 1.0 - uStress*0.35*exp(-abs(src.x - tx)*120.0);
+  // the torn edge shows white paper fibres
+  float fib = ripped*exp(-max(d, 0.0)*uAspect*420.0)*(0.6 + 0.4*vn(src.y*900.0));
+  c = mix(c, vec3(1.0, 0.95, 0.86)*1.4, fib);
+  // the halves age: left into the past, right into the present
+  vec3 aged = s < 0.0 ? sepia(c)*1.05 : mix(vec3(0.0), mix(uA, uB, src.y), dot(c, vec3(0.33))*1.4) + c*0.25;
+  c = mix(c, aged, uAge);
+  return vec4(c, 1.0);
+}
+void main(){
+  vec4 L = piece(vUv, -1.0), R = piece(vUv, 1.0);
+  vec4 c = L.a > 0.0 ? L : R;
+  // the running end of the rip: a hot point where the fibres give
+  float front = 1.0 - uRip;
+  vec2 fp = vec2(tearX(front), front); vec2 d = (vUv - fp)*vec2(uAspect, 1.0);
+  float hot = exp(-dot(d, d)*9000.0)*step(0.001, uRip)*step(uRip, 0.999)*3.0;
+  float a = c.a*(1.0 - smoothstep(0.55, 1.0, uPart));
+  gl_FragColor = vec4(c.rgb*a + vec3(1.0, 0.9, 0.7)*hot, a);
+}`;
+// seam in from the Band's last star: the point is pulled into a vertical string of light
+const STAR_FS = /* glsl */`
+uniform sampler2D tPrev; uniform float uAspect, uFade, uLen, uThin, uFlick; uniform vec2 uPt; uniform vec3 uCol;
+varying vec2 vUv;
+void main(){
+  vec3 prev = texture2D(tPrev, vUv).rgb*uFade;
+  float dx = abs(vUv.x - uPt.x)*uAspect, dy = max(0.0, abs(vUv.y - uPt.y) - uLen);
+  float w = mix(0.012, 0.0009, uThin);
+  float line = (exp(-dx/w)*1.6 + exp(-dx*28.0)*0.35)*exp(-dy*dy*900.0);
+  float knot = exp(-length((vUv - uPt)*vec2(uAspect, 1.0))*mix(30.0, 70.0, uThin))*(1.0 - uThin*0.6)*2.0;
+  vec3 col = prev + (uCol*1.6 + vec3(1.0)*exp(-dx/w*2.0))*line*uFlick + mix(vec3(1.0), uCol, 0.4)*knot;
+  gl_FragColor = vec4(col, uFade);
 }`;
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }';
 
@@ -136,7 +197,7 @@ export function makeSkit(index) {
       super(ctx);
       this.cfg = ctx.content.skits[index];
       this.steps = 2;
-      this.post = { bloom: 0.42, bloomThreshold: 0.84, bloomRadius: 0.5, toneMap: 1, exposure: 1, vignette: 0.32, grain: 0.035, saturation: 1.08 };
+      this.post = { bloom: 0.42, bloomThreshold: 1.0, bloomRadius: 0.5, toneMap: 1, exposure: 1, vignette: 0.32, grain: 0.035, saturation: 1.08 };
       this.camera = new THREE.PerspectiveCamera(40, ctx.size.aspect, 0.05, 200);
       this.camera.position.set(0, 0, 10);
       this.scene.add(this.camera);
@@ -179,7 +240,11 @@ export function makeSkit(index) {
       };
       this.hero = mk(this.cfg.hero, 3.2, 0.55, '900 380px "Playfair Display"', '400 420px Anton', 0.03);
       this.sub = mk(this.cfg.name, 1.0, -1.55, 'italic 700 300px "Playfair Display"', '400 300px Anton', 0.12);
-      this.shatter = new Shatter(this.camera);
+      const m = MOODS[this.cfg.mood] || MOODS.cyan;
+      this.tearU = { uStress: { value: 0 }, uRip: { value: 0 }, uPart: { value: 0 }, uAge: { value: 0 }, uA: { value: m.a }, uB: { value: m.b } };
+      this.tear = new HeldFrame(this.camera, TEAR_FS, this.tearU);
+      this.starU = { uFade: { value: 1 }, uLen: { value: 0 }, uThin: { value: 0 }, uFlick: { value: 1 }, uPt: { value: new THREE.Vector2(0.5, 0.5) }, uCol: { value: new THREE.Color() } };
+      this.star = new HeldFrame(this.camera, STAR_FS, this.starU);
       this.cine = new Cine(this.ctx.audio, this.constructor.id, { wet: 0.34 });
     }
     get sound() { return !SHOT && this.ctx.audio.ac.state === 'running'; }
@@ -187,20 +252,60 @@ export function makeSkit(index) {
     enter(from) {
       this.el.style.display = '';
       this.ctx.audio.bus(this.constructor.id).gain.value = 1;
-      const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'explode', origin: [0.5, 0.5], dur: 1.4 });
-      this.t0 = had ? 0.25 : 0; this.sweepT = Infinity; this.seamFrom = 0.5;
-      if (this.sound) { this.cine.whoosh(0, 1.0, -0.6, 0.6, 0.45); this.cine.impact(this.t0 + 0.55, 0.7); this.cine.tick(this.t0 + 0.9, 3200, 0.05); this.padStop?.(0.3); this.padStop = this.cine.pad(index ? [87.3, 130.8, 174.6, 207.7] : [98, 146.8, 196, 233.1], 0.025, 900); }
+      this.sweepT = Infinity; this.seamFrom = 0.5; this.tear.release(); this.star.release();
+      const pt = from && from.tex && from.state && from.state.point;
+      if (pt) {                                         // the Band's star becomes the seam
+        this.mode = 'star'; this.star.hold(this.ctx.renderer, from.tex);
+        this.starU.uPt.value.set(pt[0], pt[1]); this.starU.uCol.value.set(from.state.color || '#ffffff');
+        this.t0 = 0.62;
+      } else if (from && from.tex) {                     // any other slide is a sheet: tear it
+        this.mode = 'tear'; this.tear.hold(this.ctx.renderer, from.tex);
+        this.t0 = 0.62;
+      } else { this.mode = null; this.t0 = 0; }
+      this.seamT = 0;
+      if (this.sound) {
+        this.padStop?.(0.3); this.padStop = this.cine.pad(index ? [87.3, 130.8, 174.6, 207.7] : [98, 146.8, 196, 233.1], 0.025, 900);
+        if (this.mode === 'tear') { this.cine.tear(0.3, 0.34, 0.5); this.cine.impact(this.t0 + 0.2, 0.35); }
+        else if (this.mode === 'star') { this.cine.zing(0.18, index ? 349 : 392, index ? 1046 : 1175, 0.11); this.cine.impact(this.t0 + 0.12, 0.5); }
+        else this.cine.impact(0.5, 0.5);
+        this.cine.tick(this.t0 + 0.9, 3200, 0.05);
+      }
     }
     setStep(i, instant = false) {
       this.step = i;
-      if (instant) { this.shatter.finish(); this.t0 = this.time - 10; this.sweepT = i >= 1 ? this.time - 10 : Infinity; return; }
+      if (instant) { this.endSeam(); this.t0 = this.time - 10; this.sweepT = i >= 1 ? this.time - 10 : Infinity; return; }
       if (i >= 1) { this.sweepT = this.time; if (this.sound) { this.cine.riser(0, 0.9); this.cine.impact(0.95, 1); this.cine.shimmer(1.0, index ? 174.6 : 196, 4, 0.05); } }
     }
-    hurry() { if (this.step === 0 && this.time - this.t0 < 1.6) { this.shatter.finish(); this.t0 = this.time - 3; return true; } return false; }
+    hurry() { if (this.step === 0 && this.time - this.t0 < 1.6) { this.endSeam(); this.t0 = this.time - 3; return true; } return false; }
+    endSeam() { this.tear.release(); this.star.release(); this.mode = null; }
+
+    seamUpdate(t) {
+      const k = t - this.seamT;
+      if (this.tear.active) {
+        this.tear.fit(); const U = this.tearU;
+        U.uStress.value = smooth(invLerp(0, 0.3, k)) * (1 - smooth(invLerp(0.3, 0.6, k)));
+        U.uRip.value = ease.expoOut(invLerp(0.3, 0.64, k));
+        U.uPart.value = ease.glide(invLerp(0.62, 1.75, k));
+        U.uAge.value = smooth(invLerp(0.55, 1.3, k));
+        if (k > 1.8) this.tear.release();
+      }
+      if (this.star.active) {
+        this.star.fit(); const U = this.starU;
+        // the star breathes in, then snaps out to full height, thins to a filament and hands over
+        U.uLen.value = 0.75 * ease.expoOut(invLerp(0.18, 0.62, k));
+        U.uThin.value = smooth(invLerp(0.2, 0.7, k));
+        U.uFlick.value = 0.85 + 0.15 * Math.sin(t * 90) * (1 - smooth(invLerp(0.6, 1, k)));
+        U.uFade.value = 1 - smooth(invLerp(0.55, 1.05, k));
+        if (k > 1.1) this.star.release();
+      }
+    }
 
     update(t, dt) {
-      this.shatter.update(dt);
-      const U = this.U; U.uT.value = t; const pr = this.ctx.show.pixelRatio; U.uView.value.set(this.ctx.size.w * pr, this.ctx.size.h * pr);
+      this.seamUpdate(t);
+      // gl_FragCoord counts pixels of the buffer the scene is drawn into: the composer's target, which
+      // is larger than the canvas on a scaled (high-DPI) screen. Measure that, or the seam sits off centre.
+      const U = this.U; U.uT.value = t; const pr = this.ctx.show.pixelRatio, rt = this.ctx.show.post?.composer?.renderTarget1;
+      if (rt) U.uView.value.set(rt.width, rt.height); else U.uView.value.set(this.ctx.size.w * pr, this.ctx.size.h * pr);
       const et = t - this.t0;
       // the seam tears open from the centre, breathes, then (step 1) sweeps across to the left edge
       const open = smoother(invLerp(0.15, 0.9, et));
@@ -232,11 +337,11 @@ export function makeSkit(index) {
     }
 
     async leave() {
-      if (this.sound) this.cine.whoosh(0, 0.9, 0.7, -0.7, 0.4);
-      await this.ctx.anim(0.9, (k) => { this.camera.position.z -= k * 0.25; this.post.exposure = 1 + k * 0.4; }, ease.expoIn);
+      // the present, having won, holds still for a beat and brightens: the next slide takes it from here
+      await this.ctx.anim(0.7, (k) => { this.camera.position.z -= k * 0.2; this.post.exposure = 1 + k * 0.25; }, ease.silk);
       return null;
     }
     exit() { this.padStop?.(1); this.padStop = null; if (this.sound) this.ctx.audio.fade(this.constructor.id, 0, 1); this.post.exposure = 1; this.el.style.display = 'none'; }
-    resize(w, h) { super.resize(w, h); this.shatter?.fit(); }
+    resize(w, h) { super.resize(w, h); this.tear?.fit(); this.star?.fit(); }
   };
 }

@@ -1,9 +1,11 @@
 /* Thought of the Day: everything is WebGL except four printer's registration marks in the corners,
-   the detail that tells the eye "this is a press sheet". */
+   the detail that tells the eye "this is a press sheet". On entry each mark is pinned by one ink
+   plate of the screened dawn glow arriving in its corner (index.js -> seamUpdate). */
 [data-section="thought"]::before, [data-section="thought"]::after { content: ''; }
 [data-section="thought"] { --rm: 4.2vh; }
-[data-section="thought"].th-in .rm { opacity: .55; }
-[data-section="thought"] .rm { position: absolute; width: var(--rm); height: var(--rm); color: #e8e0ff; opacity: 0; transition: opacity 1.2s var(--silk) .8s; }
+[data-section="thought"] .rm { position: absolute; width: var(--rm); height: var(--rm); color: #e8e0ff; opacity: 0; transform: scale(.4) rotate(-40deg); transition: opacity .25s ease-out, transform .55s var(--silk); }
+[data-section="thought"] .rm.on { opacity: .55; transform: none; animation: rm-pin .6s ease-out; }
+@keyframes rm-pin { 0% { opacity: 1; filter: drop-shadow(0 0 1.2vh currentColor) brightness(2); } 100% { opacity: .55; filter: none; } }
 [data-section="thought"] .rm svg { width: 100%; height: 100%; display: block; }
 [data-section="thought"] .rm-tl { left: 3vh; top: 3vh; } [data-section="thought"] .rm-tr { right: 3vh; top: 3vh; color: #7ff3ff; }
 [data-section="thought"] .rm-bl { left: 3vh; bottom: 3vh; color: #ff7fe0; } [data-section="thought"] .rm-br { right: 3vh; bottom: 3vh; color: #fff27f; }

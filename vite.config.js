@@ -18,8 +18,21 @@ export default defineConfig(() => {
     base: './',
     define: { __BUILD__: JSON.stringify(build) },
     build: { target: 'es2020', assetsInlineLimit: 0, chunkSizeWarningLimit: 4000 },
-    server: { fs: { strict: false } },
+    // "Chat gpt/" is a separate copy of the project: keep the dev server out of it.
+    optimizeDeps: { entries: ['index.html'] },
+    server: {
+      fs: { strict: false, deny: ['.env', '.env.*', '**/Chat gpt/**'] },
+      watch: { ignored: ['**/Chat gpt/**', '**/film-src/**'] },
+    },
     plugins: [{
+      name: 'hide-chat-gpt',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          if (decodeURIComponent(req.url || '').includes('/Chat gpt/')) { res.statusCode = 404; return res.end(); }
+          next();
+        });
+      },
+    }, {
       name: 'build-tag',
       transformIndexHtml: (html) => html
         .replace('</head>', `  <meta name="build" content="${build}" />\n</head>`)

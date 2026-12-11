@@ -1,0 +1,18 @@
+CLASS 8I ASSEMBLY: HOW TO PLAY THE SHOW
+
+Online: open the show's link in Chrome.
+
+Offline (no internet needed), from this folder:
+  Windows: double-click "Play Show (Windows).bat". A black window opens (leave it open)
+           and the show starts in Chrome or Edge, full screen.
+  Mac:     right-click "Play Show (Mac).command", choose Open, then Open again.
+
+Then click once or press any key to start.
+
+KEYS
+  Next: Right arrow, Space, Enter, Page Down, or a clicker's forward button
+  Back: Left arrow, Page Up, or a clicker's back button
+  F full screen   M mute   B black screen   H show where you are   1 to 9 jump to a section
+  Q switch sharper / lighter graphics (use lighter if the laptop stutters)
+
+Before the day: run it once on the school laptop and projector, all the way to the anthem.
