@@ -315,6 +315,8 @@ export default class Band extends Section {
     this.deck.show(false); this.deckShown = false;
     this.kicker.classList.remove('on');
     if (this.sound) { this.cine.whoosh(0, 1.0, 0.8, -0.6, 0.35); this.padStop?.(0.3); this.padStop = this.cine.pad([82.4, 123.5, 164.8, 196], 0.03, 800); }
+    // the band's song starts with the slide (11 Dec) and fades out in leave() as the stage swirls into Skit 2
+    if (this.sound && !this.deck.playing) this.deck.play();
   }
 
   /* ------------------------------------------------------------------ steps */
