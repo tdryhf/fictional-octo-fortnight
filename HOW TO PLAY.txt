@@ -1,0 +1,26 @@
+CLASS 8I ASSEMBLY: HOW TO PLAY THE SHOW
+
+Online: open the show's link in Chrome.
+
+Offline (no internet needed), from this folder:
+  Windows: double-click "Play Show (Windows).bat". A black window opens (leave it open)
+           and the show starts in Chrome or Edge, full screen.
+  Mac:     right-click "Play Show (Mac).command", choose Open, then Open again.
+
+Then click once or press any key to start.
+
+KEYS
+  Next: Right arrow, Space, Enter, Page Down, or a clicker's forward button
+  Back: Left arrow, Page Up, or a clicker's back button
+  F full screen   M mute   B black screen   H show where you are   1 to 9 jump to a section
+  Q switch sharper / lighter graphics (use lighter if the laptop stutters)
+  L low-power mode (lower detail, no glow) if the laptop stutters; L again for full quality
+  S backup pictures mode: every slide as a still picture (the title and film still play as video);
+    S again goes back to the live show at the same slide
+
+IF SOMETHING GOES WRONG
+  The show fixes itself: if a slide breaks or the graphics fail, its picture stays on screen and
+  clicks keep working. If the laptop can't run the 3D show at all, it plays the backup pictures by itself.
+  Double-clicking index.html (without the Play Show launcher) also plays the backup pictures.
+
+Before the day: run it once on the school laptop and projector, all the way to the anthem.
