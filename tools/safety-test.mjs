@@ -67,6 +67,25 @@ const tests = {
     check('still comes down when the picture is back', down, await state(page));
     await browser.close();
   },
+  async video() {    // the film's file won't play on this PC: its still goes up; the next slide takes it down
+    const { browser, page } = await open(); await begin(page);
+    await page.evaluate(() => { const i = SHOW.sections.findIndex((s) => s.constructor.id === 'film'); SHOW.sections[i].plate.video.src = 'media/film/missing.mp4'; SHOW.jump(i); });
+    const up = await waitFor(page, () => SAFETY.covering === 'video', 15000);
+    const a = await state(page);
+    await page.evaluate(() => SHOW.jump(SHOW.idx + 1));
+    const down = await waitFor(page, () => !SAFETY.covering, 15000);
+    check('a video that will not play is covered by its still', up && /film-0/.test(a.coverSrc), a);
+    check('the next slide takes the still down', down, await state(page));
+    await browser.close();
+  },
+  async stuck() {    // a hand-off whose leave() never finishes must not freeze the clicker
+    const { browser, page } = await open(); await begin(page);
+    await page.evaluate(() => { const i = SHOW.sections.findIndex((s) => s.constructor.id === 'thought'); SHOW.jump(i); for (let k = 1; k < SHOW.cur.steps; k++) SHOW.cur.setStep(k, true); SHOW.cur.leave = () => new Promise(() => {}); });
+    await page.keyboard.press('ArrowRight');
+    const moved = await waitFor(page, () => SAFETY.pos && SAFETY.pos.id !== 'thought', 15000);
+    check('a stuck hand-off moves on by itself', moved, await state(page));
+    await browser.close();
+  },
   async blackout() { // B (the presenter's own blackout) must never be mistaken for a failure
     const { browser, page } = await open(); await begin(page);
     await page.keyboard.press('b'); await sleep(6000);

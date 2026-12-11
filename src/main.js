@@ -176,9 +176,9 @@ class Show {
 
   enter(i, from) {
     this.idx = i; this.cur = this.sections[i];
-    this.cur.time = 0; this.cur.step = 0; this.cur.broken = false;
+    this.cur.time = 0; this.cur.step = 0; this.cur.broken = false; this.enteredAt = performance.now();
     if (this.cur.stillOnly) { this.cur.broken = true; this.hud(); SAFETY.cover('fault'); return; }
-    if (SAFETY.covering === 'fault') SAFETY.uncover('new slide');
+    if (SAFETY.covering === 'fault' || SAFETY.covering === 'video') SAFETY.uncover('new slide');
     this.cur.el.style.display = '';
     this.cur.resize(this.size.w, this.size.h);
     try { this.cur.enter(from); } catch (e) { this.hud(); this.fault(e); return; }
@@ -216,6 +216,12 @@ class Show {
     const now = performance.now();
     if (now - (this._blankAt || 0) < 1000) return;
     this._blankAt = now;
+    // a slide built on a video (title, film) whose file won't load or decode on this PC: show its still
+    const v = this.cur.plate && this.cur.plate.video;
+    if (v && now - (this.enteredAt || 0) > 4000) {
+      if (v.error || v.readyState < 2) { this._vidBad = (this._vidBad || 0) + 1; if (this._vidBad >= 2) SAFETY.cover('video'); }
+      else { this._vidBad = 0; if (SAFETY.covering === 'video') SAFETY.uncover('video is playing'); }
+    } else this._vidBad = 0;
     if (this.black || this.post.fade + ((this.cur.post && this.cur.post.fade) || 0) > 0.02 || this.busy || SAFETY.mode !== 'live') { this._blankN = 0; return; }
     if (!this._blankN && this.cur.time < 2.5) return;   // let a slide's own entry play from dark
     try {
@@ -275,6 +281,10 @@ class Show {
   }
 
   async next() {
+    // a hand-off that never finished must not leave the clicker dead: after 6 s, move on without it
+    if (this.busy && performance.now() - (this.busySince || 0) > 6000) {
+      console.error('hand-off stuck, moving on'); this.busy = false; cancelAll(); this.jump(this.usable(Math.min(this.idx + 1, this.sections.length - 1))); return;
+    }
     if (this.busy || !this.cur) return;
     if (this.cur.broken) {
       // a broken slide still steps through its backup stills before moving on
@@ -297,9 +307,10 @@ class Show {
   }
   /** Animated hand-off to section i. */
   async go(i) {
-    this.busy = true;
+    this.busy = true; this.busySince = performance.now();
     try {
-      const state = await this.cur.leave();
+      // a leave() that never resolves can't hold the show: after 3 s, hand over the frame as it stands
+      const state = await Promise.race([this.cur.leave(), new Promise((r) => setTimeout(() => r(null), 3000))]);
       const { tex, raw } = this.capture();
       const prevId = this.cur.constructor.id;
       this.cur.exit(); this.cur.el.style.display = 'none';
