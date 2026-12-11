@@ -84,7 +84,9 @@ void main(){
   float glow = 1.0 - smoothstep(0.1, 0.75, length(c*vec2(0.9, 1.2)));
   vec3 lamp = mix(vec3(1.0, 0.72, 0.38), mix(vec3(1.0, 0.9, 0.75), now(vUv.y*0.4 + uT*0.03), 0.35), s);
   float ic = texture2D(tIcon, vUv).r;
-  vec3 col = lamp*(0.22 + 0.55*glow)*uLit*(1.0 + uHi*0.9);
+  float blind = 0.86 + 0.14*smoothstep(0.2, 0.5, abs(fract(vUv.y*9.0) - 0.5));      // soft blinds in the glass
+  float flick = 0.97 + 0.03*sin(uT*7.3 + vUv.x*3.0)*sin(uT*3.1);
+  vec3 col = lamp*(0.22 + 0.55*glow)*uLit*(1.0 + uHi*0.9)*blind*flick;
   col = mix(col, col*0.12, ic*uLit);                                   // the object stands against the light
   col += vec3(1.0)*uHi*glow*0.25;
   float edge = smoothstep(0.0, 0.04, vUv.x)*smoothstep(1.0, 0.96, vUv.x)*smoothstep(0.0, 0.04, vUv.y)*smoothstep(1.0, 0.96, vUv.y);
@@ -113,6 +115,41 @@ uniform float uOp; varying float vA;
 void main(){ vec2 c = gl_PointCoord - 0.5; float d = exp(-dot(c, c)*18.0); float s = side();
   vec3 col = mix(vec3(1.0, 0.78, 0.48), now(gl_FragCoord.y/uView.y + uT*0.05), s);
   gl_FragColor = vec4(col*d*vA*uOp*0.5, 1.0); }`;
+
+// the floor in front of the house: a faint tiled courtyard, with the light from each lit window spilling across it
+const FLOOR_FS = /* glsl */`
+${COMMON}
+uniform float uOp; uniform vec3 uPoolLo; uniform vec2 uPoolHi; varying vec2 vUv;
+float pool(vec2 p, float x, float w, float len){ vec2 d = vec2((p.x - x)/(w + p.y*0.18), p.y/len); return exp(-d.x*d.x*2.2)*exp(-max(d.y, 0.0)*1.6)*smoothstep(-0.05, 0.25, p.y); }
+void main(){
+  float s = side();
+  vec2 p = vec2((vUv.x - 0.5)*18.0, vUv.y*7.0);          // x across, y = distance out from the front wall
+  vec2 g = abs(fract(vec2(p.x*0.5, p.y*0.7)) - 0.5);
+  float tile = (1.0 - smoothstep(0.0, 0.035, min(g.x, g.y)))*0.07;
+  float fade = smoothstep(7.0, 1.5, p.y)*smoothstep(9.0, 5.0, abs(p.x));
+  float lo = pool(p, -3.0, 0.9, 2.6)*uPoolLo.x + pool(p, 0.0, 0.9, 2.6)*uPoolLo.y + pool(p, 3.0, 0.9, 2.6)*uPoolLo.z;
+  float hi = pool(p, -2.25, 1.6, 1.6)*uPoolHi.x + pool(p, 2.25, 1.6, 1.6)*uPoolHi.y;
+  float light = lo + hi*0.45;
+  vec3 warm = mix(vec3(1.0, 0.66, 0.32), mix(vec3(1.0, 0.86, 0.66), now(0.25 + p.x*0.02 + uT*0.03), 0.5), s);
+  vec3 ink = mix(sepia(0.55), mix(uA, uB, 0.5)*0.6, s);
+  vec3 col = ink*tile*(0.35 + light*1.6) + warm*light*0.6;
+  gl_FragColor = vec4(col*fade*uOp, 1.0);
+}`;
+// slow rays of light from behind the roof: faint while the family is up, a full dawn at the finale
+const BURST_FS = /* glsl */`
+${COMMON}
+uniform float uOp; varying vec2 vUv;
+void main(){
+  float s = side();
+  vec2 c = (vUv - vec2(0.5, 0.42))*vec2(2.0, 1.25);
+  float r = length(c), a = atan(c.y, c.x);
+  float rays = pow(0.5 + 0.5*sin(a*18.0 + uT*0.05), 6.0)*0.7 + pow(0.5 + 0.5*sin(a*7.0 - uT*0.03 + 1.3), 4.0)*0.5;
+  float fall = exp(-r*2.2);
+  float core = exp(-r*r*9.0);
+  vec3 dawn = mix(vec3(1.0, 0.72, 0.4), mix(vec3(1.0, 0.84, 0.6), vec3(0.62, 0.85, 1.0), 0.45), s);
+  vec3 col = dawn*(rays*fall*0.32 + core*0.35);
+  gl_FragColor = vec4(col*uOp*smoothstep(1.4, 0.6, r), 1.0);
+}`;
 
 function iconTexture(d) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
@@ -214,6 +251,18 @@ export function storySkit(Base) {
       const fr = new THREE.Mesh(lineGeometry(frames, 0.045), new THREE.ShaderMaterial({ uniforms: this.frameU, vertexShader: LINE_VS, fragmentShader: LINE_FS,
         transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
       fr.position.z = 0.01; fr.renderOrder = 3; g.add(fr);
+
+      // the courtyard floor, lit by the windows
+      this.floorU = { ...U, uOp: { value: 0 }, uPoolLo: { value: new THREE.Vector3() }, uPoolHi: { value: new THREE.Vector2() } };
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 7), new THREE.ShaderMaterial({ uniforms: this.floorU, vertexShader: WIN_VS, fragmentShader: FLOOR_FS,
+        transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      // uv.y = 0 at the front wall, 1 out towards the audience
+      floor.rotation.x = Math.PI / 2; floor.position.set(0, -2.2, 3.5); floor.renderOrder = -1; g.add(floor);
+      // the dawn behind the roof
+      this.burstU = { ...U, uOp: { value: 0 } };
+      const burst = new THREE.Mesh(new THREE.PlaneGeometry(30, 18), new THREE.ShaderMaterial({ uniforms: this.burstU, vertexShader: WIN_VS, fragmentShader: BURST_FS,
+        transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+      burst.position.set(0, 3.0, -3.5); burst.renderOrder = -3; g.add(burst);
     }
 
     buildMotes() {
@@ -322,6 +371,14 @@ export function storySkit(Base) {
         w.uLit.value = damp(w.uLit.value, lit * (step === 2 ? 0.75 : 1), 8, dt);
         w.uHi.value = damp(w.uHi.value, hi, 6, dt);
       });
+
+      // the floor glows under the lit rooms; the dawn rises behind the roof
+      const L = (id) => this.windows[id].uLit.value * (1 + this.windows[id].uHi.value * 1.5);
+      this.floorU.uPoolLo.value.set(L('papa'), L('mummy'), L('dadaji'));
+      this.floorU.uPoolHi.value.set(L('rahul'), L('priya'));
+      this.floorU.uOp.value = smooth(invLerp(2.0, 3.6, et)) * (step === 0 ? 0.4 : step === 2 ? 0.55 : 1);
+      const burstT = step === 0 ? 0 : step === 1 ? 0.2 * smooth(invLerp(1.5, 3.5, st)) : step === 2 ? 0.06 : 0.2 + 0.6 * ease.silk(invLerp(0.6, 2.4, st));
+      this.burstU.uOp.value = damp(this.burstU.uOp.value, burstT, 2.5, dt);
 
       // DOM
       const D = this.dom.style, fade = this.domFade;
