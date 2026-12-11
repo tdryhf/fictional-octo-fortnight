@@ -139,6 +139,10 @@ class Show {
   }
   /** Next section index that loaded, from i on. */
   usable(i) { while (i < this.sections.length - 1 && this.sections[i].failed) i++; return i; }
+  /** Same as usable(), walking backwards (an empty backdrop slide is never landed on going back). */
+  usableBack(i) { while (i > 0 && this.sections[i].failed) i--; return i; }
+  /** The slides that can actually play, in order: number keys count these, so empty slides take no key. */
+  playable() { return this.sections.map((s, i) => i).filter((i) => !this.sections[i].failed); }
 
   /** Fixed-step simulation (for screenshots and ?t=). */
   advance(seconds, fps = 30) {
@@ -189,7 +193,7 @@ class Show {
   prev() {
     if (this.busy || !this.cur) return;
     if (this.cur.step > 0) { this.cur.setStep(this.cur.step - 1, true); this.hud(); return; }
-    if (this.idx > 0) this.jump(this.idx - 1, true);
+    if (this.idx > 0) { const i = this.usableBack(this.idx - 1); if (i !== this.idx) this.jump(i, true); }
   }
   /** Animated hand-off to section i. */
   async go(i) {
@@ -210,6 +214,7 @@ class Show {
   /** Instant jump (back, number keys): no hand-off animation. */
   jump(i, atEnd = false) {
     if (this.busy) return;
+    if (this.sections[i]?.failed) i = this.usable(i);   // never land on a slide that has nothing to show
     cancelAll();
     if (this.cur) { try { this.cur.exit(); } catch (e) { console.error(e); } this.cur.el.style.display = 'none'; }
     try {
@@ -237,7 +242,7 @@ class Show {
   bindInput() {
     let lastKey = 0;
     const nextKeys = ['ArrowRight', 'ArrowDown', ' ', 'Enter', 'PageDown', 'n'];
-    const prevKeys = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p'];
+    const prevKeys = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'];   // not 'p': P plays/pauses the music on Band and Dance
     addEventListener('keydown', (e) => {
       if (e.repeat) return;                          // a held clicker button never skips
       const k = e.key;
@@ -249,8 +254,9 @@ class Show {
       else if (k === 'm' || k === 'M') this.audio.toggleMute();
       else if (k === 'b' || k === 'B' || k === '.') this.toggleBlack();
       else if (k === 'h' || k === 'H') { DEV.hud = !DEV.hud; this.hud(); }
-      else if (/^[1-9]$/.test(k)) { const i = +k - 1; if (i < this.sections.length) this.jump(i); }
-      else if (k === '0') this.jump(this.sections.length - 1);
+      // 1-9 then 0, -, = jump to the 1st..12th slide that can play; End jumps to the last
+      else if ('1234567890-='.includes(k) && k.length === 1) { const list = this.playable(), n = '1234567890-='.indexOf(k); if (n < list.length) this.jump(list[n]); }
+      else if (k === 'End') this.jump(this.usableBack(this.sections.length - 1));
       else if (k === 'q' || k === 'Q') { const pr = this.pixelRatio > 1 ? 1 : Math.min(2, devicePixelRatio || 1); localStorage.setItem('pr', pr); location.reload(); }
     });
     addEventListener('pointerdown', (e) => {

@@ -5,7 +5,7 @@ Branch `codex/assembly-immersive-rework`. Everything below is checked in this br
 
 ## Running order
 Title, Film, Prayer, Thought of the Day, **Skit 1**, Skit 1 backdrops, **Band**, **Skit 2**, Skit 2 backdrops, Dance, Thank you, Anthem.
-Number keys 1–9 jump to a slide, 0 jumps to the last one. A backdrop slide with no images is skipped.
+Number keys 1–9, then 0, - and = jump to the 1st to 12th slide that has something to show (empty backdrop slides take no key); End jumps to the last. P only plays/pauses the music; it never steps back. A backdrop slide with no images is skipped going forward and back.
 
 ## Last-minute things to drop in (no code needed)
 | What | Where | Notes |
