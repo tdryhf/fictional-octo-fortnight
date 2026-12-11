@@ -10,10 +10,10 @@
 //   OLD RULES. Warm sepia dark, paper dust in the air, a slow light sweeping over the cards.
 // Graphic layers: shafts of light behind the title, out-of-focus lights far back, a soft shadow
 //   under each card, a hairline under the title and printer's crop marks framing the page. All of
-//   them warm (bronze) before the click and turn magenta and gold after it.
+//   them warm (bronze) before the click and turn cool future-blue after it.
 // Step 1 (the click): THE NEW ROLES WIN. The tiles flip in a ripple to NEW ROLES; card by card a red
-//   OUTDATED stamp slams down and the card turns over (flash, lift) to its new role in magenta and
-//   gold; the room warms from sepia into colour, the dust turns into sparks.
+//   OUTDATED stamp slams down and the card turns over (flash, lift) to its new role on dark glass with a
+//   thin future-blue hairline; the room moves from sepia to deep blue-violet, the dust lifts faster.
 // Hand-off: leave() pushes in a touch and brightens; the dance shatters that full-colour frame.
 //
 // Built only from textured planes, sprites and points with three's stock materials (no custom
@@ -60,16 +60,16 @@ function roundRect(g, x, y, w, h, r) {
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
 
-/** A small spaced label (about 2 % of screen height on the card), centred, with a short rule either side. */
+/** A spaced label (letters about 2.4 % of screen height), centred, with a short rule either side. */
 function kicker(g, text, W, y, col, ruleCol) {
-  const sp = 7;
-  g.font = '700 44px "Space Mono"'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const sp = 6;
+  g.font = '700 58px "Space Mono"'; g.textAlign = 'center'; g.textBaseline = 'middle';
   if ('letterSpacing' in g) g.letterSpacing = sp + 'px';
   const w = g.measureText(text).width - sp;          // letter spacing also pads after the last letter
   g.fillStyle = col; g.fillText(text, W / 2 + sp / 2, y);
   if ('letterSpacing' in g) g.letterSpacing = '0px';
   g.fillStyle = ruleCol;
-  g.fillRect(W / 2 - w / 2 - 70, y - 1.5, 46, 3); g.fillRect(W / 2 + w / 2 + 24, y - 1.5, 46, 3);
+  g.fillRect(W / 2 - w / 2 - 76, y - 1.5, 48, 3); g.fillRect(W / 2 + w / 2 + 28, y - 1.5, 48, 3);
 }
 
 /** The front of a card: an old printed rule on aged paper. */
@@ -89,7 +89,7 @@ function cardFront(text, n, R) {
   g.strokeStyle = '#8a6532'; g.lineWidth = 6; g.strokeRect(22, 22, W - 44, H - 44);
   g.lineWidth = 2; g.strokeRect(36, 36, W - 72, H - 72);
   // kicker
-  kicker(g, `OLD RULE No. ${n}`, W, 84, '#5a3a16', '#8a6532');
+  kicker(g, `OLD RULE No. ${n}`, W, 92, '#5a3a16', '#8a6532');
   // the rule itself, in heavy letterpress serif
   const { lines, size } = fitText(g, text, (s) => `900 ${s}px "Playfair Display"`, 88, W - 150, 2, 44);
   const lh = size * 1.1, y0 = H * 0.6 - (lines.length - 1) * lh / 2;
@@ -102,20 +102,22 @@ function cardFront(text, n, R) {
 function cardBack(text) {
   const W = 1024, H = Math.round(1024 * CARD_H / CARD_W), c = canvas(W, H), g = c.getContext('2d');
   const grd = g.createLinearGradient(0, 0, W, H);
-  grd.addColorStop(0, '#1d0a26'); grd.addColorStop(1, '#0c0612');
+  grd.addColorStop(0, '#141b30'); grd.addColorStop(1, '#070a15');
   g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  // dark glass: a cool glow from below and a faint reflection across the top
   const glow = g.createRadialGradient(W * 0.5, H * 1.05, 20, W * 0.5, H * 1.05, W * 0.62);
-  glow.addColorStop(0, 'rgba(255,60,170,0.55)'); glow.addColorStop(1, 'rgba(255,60,170,0)');
+  glow.addColorStop(0, 'rgba(159,216,255,0.16)'); glow.addColorStop(1, 'rgba(159,216,255,0)');
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
-  // gradient frame: magenta to gold
-  const fr = g.createLinearGradient(0, 0, W, 0);
-  fr.addColorStop(0, '#ff3ca8'); fr.addColorStop(0.55, '#ff7a59'); fr.addColorStop(1, '#ffc24a');
-  g.strokeStyle = fr; g.lineWidth = 10; roundRect(g, 18, 18, W - 36, H - 36, 26); g.stroke();
-  kicker(g, 'NEW ROLE', W, 84, '#ffc3e4', '#ff6fbf');
+  const gl = g.createLinearGradient(0, 0, 0, H * 0.45);
+  gl.addColorStop(0, 'rgba(255,255,255,0.07)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gl; g.fillRect(0, 0, W, H * 0.45);
+  // thin future-blue hairline frame
+  g.strokeStyle = '#9fd8ff'; g.lineWidth = 3; roundRect(g, 20, 20, W - 40, H - 40, 24); g.stroke();
+  kicker(g, 'NEW ROLE', W, 92, '#cfe9ff', '#9fd8ff');
   const { lines, size } = fitText(g, text.toUpperCase(), (s) => `400 ${s}px Anton`, 112, W - 130, 2, 52);
   const lh = size * 1.08, y0 = H * 0.62 - (lines.length - 1) * lh / 2;
   g.fillStyle = '#f4f2f4';                           // reads as white, stays under the bloom threshold: crisp letters
-  g.shadowColor = 'rgba(255,70,180,0.45)'; g.shadowBlur = 11;
+  g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 8;  // a dark lift, no coloured halo
   lines.forEach((l, i) => g.fillText(l, W / 2, y0 + i * lh));
   return tex(c);
 }
@@ -145,12 +147,11 @@ function tileTex(ch, era) {
     g.strokeStyle = '#8a6532'; g.lineWidth = 4; roundRect(g, 6, 6, W - 12, H - 12, 18); g.stroke();
     g.fillStyle = '#efe5cf'; g.font = '900 230px "Playfair Display"';
   } else {
-    const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#2a0c33'); grd.addColorStop(1, '#13061a');
+    const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#161d33'); grd.addColorStop(1, '#090c18');
     g.fillStyle = grd; roundRect(g, 6, 6, W - 12, H - 12, 18); g.fill();
-    const fr = g.createLinearGradient(0, 0, 0, H); fr.addColorStop(0, '#ff3ca8'); fr.addColorStop(1, '#ffb347');
-    g.strokeStyle = fr; g.lineWidth = 6; roundRect(g, 6, 6, W - 12, H - 12, 18); g.stroke();
+    g.strokeStyle = '#9fd8ff'; g.lineWidth = 3; roundRect(g, 6, 6, W - 12, H - 12, 18); g.stroke();
     g.fillStyle = '#f4f2f4'; g.font = '400 250px Anton';
-    g.shadowColor = 'rgba(255,70,180,0.5)'; g.shadowBlur = 10;
+    g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = 8;
   }
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(ch, W / 2, H / 2 + (era === 'old' ? 12 : 8));
@@ -170,9 +171,7 @@ function heroTex(era, text = 'SKIT 2') {
   } else {
     g.font = '400 400px Anton';
     if ('letterSpacing' in g) g.letterSpacing = '24px';
-    const grd = g.createLinearGradient(W * 0.25, 0, W * 0.75, 0);
-    grd.addColorStop(0, '#ff4fb4'); grd.addColorStop(0.5, '#f4f2f4'); grd.addColorStop(1, '#ffc24a');
-    g.fillStyle = grd; g.shadowColor = 'rgba(255,60,170,0.55)'; g.shadowBlur = 26;
+    g.fillStyle = '#f4f2f4'; g.shadowColor = 'rgba(159,216,255,0.5)'; g.shadowBlur = 22;   // paper white, a soft future-blue edge
     g.fillText(text, W / 2 + 12, H * 0.54);
   }
   return tex(c);
@@ -187,16 +186,16 @@ function radial(inner, outer, size = 256) {
 }
 function backdrop(era) {
   const W = 1024, H = 576, c = canvas(W, H), g = c.getContext('2d');
-  g.fillStyle = era === 'old' ? '#0b0907' : '#07040c'; g.fillRect(0, 0, W, H);
+  g.fillStyle = era === 'old' ? '#0b0907' : '#04060e'; g.fillRect(0, 0, W, H);
   const add = (x, y, r, col) => { const s = g.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, col); s.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = s; g.fillRect(0, 0, W, H); };
   if (era === 'old') {
     add(W * 0.5, H * 0.42, W * 0.62, 'rgba(92,58,26,0.85)');
     add(W * 0.5, H * 0.2, W * 0.3, 'rgba(140,96,48,0.35)');
   } else {
-    add(W * 0.5, H * 0.95, W * 0.7, 'rgba(255,60,160,0.55)');
-    add(W * 0.12, H * 0.2, W * 0.45, 'rgba(120,50,255,0.45)');
-    add(W * 0.9, H * 0.25, W * 0.42, 'rgba(255,150,40,0.38)');
-    add(W * 0.5, H * 0.4, W * 0.4, 'rgba(60,20,90,0.6)');
+    add(W * 0.5, H * 0.95, W * 0.7, 'rgba(70,62,170,0.42)');      // deep blue-violet
+    add(W * 0.12, H * 0.2, W * 0.45, 'rgba(50,90,200,0.32)');
+    add(W * 0.9, H * 0.25, W * 0.42, 'rgba(105,72,185,0.28)');
+    add(W * 0.5, H * 0.4, W * 0.4, 'rgba(18,24,70,0.6)');
   }
   return tex(c);
 }
@@ -222,7 +221,7 @@ function bokehTex() {
   g.fillStyle = grd; g.fillRect(0, 0, S, S);
   return tex(c);
 }
-/** Printer's crop marks in the four corners and a small kicker: the frame of the "page". */
+/** Printer's crop marks in the four corners: the frame of the "page". */
 function frameTex() {
   const W = 1920, H = 1080, c = canvas(W, H), g = c.getContext('2d');
   g.strokeStyle = '#ffffff'; g.lineWidth = 2;
@@ -231,10 +230,6 @@ function frameTex() {
     g.beginPath(); g.moveTo(x, y + sy * L); g.lineTo(x, y); g.lineTo(x + sx * L, y); g.stroke();
     g.beginPath(); g.arc(x + sx * 18, y + sy * 18, 4, 0, Math.PI * 2); g.stroke();
   }
-  g.fillStyle = '#ffffff'; g.font = '700 22px "Space Mono"'; g.textBaseline = 'middle';
-  if ('letterSpacing' in g) g.letterSpacing = '6px';
-  g.textAlign = 'left'; g.fillText('CLASS 8I', m + 70, m + 2);
-  g.textAlign = 'right'; g.fillText('SKIT 02', W - m - 70, m + 2);
   return tex(c);
 }
 /** A soft rectangular shadow for a card. */
@@ -365,7 +360,7 @@ export default class Skit2 extends Section {
     });
     // out-of-focus lights far behind the wall, drifting
     const bokT = bokehTex();
-    this.bokeh = Array.from({ length: 14 }, (_, i) => {
+    this.bokeh = Array.from({ length: 7 }, (_, i) => {
       const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: bokT, transparent: true, opacity: 0, depthWrite: false,
         blending: THREE.AdditiveBlending, toneMapped: false, color: new THREE.Color(0.9, 0.65, 0.4) }));
       const sz = 0.8 + R() * 1.8; m.scale.set(sz, sz, 1);
@@ -467,7 +462,7 @@ export default class Skit2 extends Section {
     this.bgOld.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)));
     this.bgNew.material.color.setScalar(1);
 
-    // dust: rises slowly; after the click it goes faster and brighter and turns magenta-gold
+    // dust: rises slowly; after the click it goes faster and turns cool blue
     const P = this.dust.geometry.attributes.position, A = P.array, B = this.dustBase, S = this.dustSeed;
     const speed = 0.12 + winS * 0.5;
     for (let i = 0; i < A.length; i += 3) {
@@ -477,7 +472,7 @@ export default class Skit2 extends Section {
     }
     P.needsUpdate = true;
     this.dustMat.opacity = smooth(invLerp(0.2, 1.2, et)) * (0.55 + winS * 0.45);
-    this.dustMat.color.setRGB(lerp(0.85, 1.6, winS), lerp(0.66, 0.5, winS), lerp(0.42, 1.2, winS));
+    this.dustMat.color.setRGB(lerp(0.85, 0.85, winS), lerp(0.66, 1.05, winS), lerp(0.42, 1.3, winS));
     this.dustMat.size = 0.07 + winS * 0.03;
 
     // hero: lands with weight, then on the click the new face punches in over the old
@@ -527,22 +522,22 @@ export default class Skit2 extends Section {
       c.flash.position.set(c.grp.position.x, c.grp.position.y, c.grp.position.z + 0.3);
       const fs = lerp(1.5, 6.5, ease.silk(fk)); c.flash.scale.set(fs, fs * 0.65, 1);
       c.flash.material.opacity = fk > 0 && fk < 1 ? (1 - fk) * 0.9 : 0;
-      c.flash.material.color.setRGB(2.4, 1.0, 2.0);
+      c.flash.material.color.setRGB(1.5, 1.95, 2.4);
     });
 
-    // GRAPHIC LAYERS: beams, bokeh, card shadows, hairline, frame. Warm in the past, magenta and gold after the click.
+    // GRAPHIC LAYERS: beams, bokeh, card shadows, hairline, frame. Warm in the past, cool future-blue after the click.
     const warm = smooth(invLerp(0.0, 1.2, et));
     this.beams.forEach((b, i) => {
       b.rotation.z = b.userData.rz + Math.sin(t * 0.17 + i * 1.7) * 0.05;
       b.material.opacity = warm * (0.13 + 0.03 * Math.sin(t * 0.6 + i)) * (1 + winS * 0.25);
-      const pink = i === 1 ? [1.0, 0.75, 0.45] : [1.0, 0.35, 0.75];
-      b.material.color.setRGB(lerp(1, pink[0], winS), lerp(0.8, pink[1], winS), lerp(0.55, pink[2], winS));
+      const cool = i === 1 ? [0.82, 0.9, 1.0] : [0.6, 0.76, 1.0];
+      b.material.color.setRGB(lerp(1, cool[0], winS), lerp(0.8, cool[1], winS), lerp(0.55, cool[2], winS));
     });
     this.bokeh.forEach((b) => {
       const u = b.userData;
       b.position.set(u.x + Math.sin(t * u.sp + u.ph) * 1.2, u.y + Math.cos(t * u.sp * 0.8 + u.ph) * 0.6, u.z);
       b.material.opacity = warm * u.a * (0.8 + 0.2 * Math.sin(t * 0.9 + u.ph)) * (1 + winS * 0.6);
-      const hot = u.hue < 0.5 ? [1.0, 0.3, 0.7] : [1.0, 0.72, 0.3];
+      const hot = u.hue < 0.5 ? [0.6, 0.82, 1.0] : [0.72, 0.68, 1.0];
       b.material.color.setRGB(lerp(0.9, hot[0], winS), lerp(0.65, hot[1], winS), lerp(0.4, hot[2], winS));
     });
     this.cards.forEach((c) => {
@@ -557,11 +552,11 @@ export default class Skit2 extends Section {
       const k = ease.silk(clamp((et - 1.3) / 0.9));
       this.rule.scale.x = Math.max(0.001, k);
       this.rule.material.opacity = k * 0.85;
-      this.rule.material.color.setRGB(lerp(0.78, 1.0, winS), lerp(0.62, 0.4, winS), lerp(0.39, 0.75, winS));
+      this.rule.material.color.setRGB(lerp(0.78, 0.62, winS), lerp(0.62, 0.85, winS), lerp(0.39, 1.0, winS));
       const cam = this.camera, D = 3.95, h = 2 * D * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
       this.frame.position.set(0, 0, -D); this.frame.scale.set(h * cam.aspect, h, 1);
-      this.frame.material.opacity = smooth(invLerp(1.4, 2.2, et)) * 0.55;
-      this.frame.material.color.setRGB(lerp(0.78, 1.0, winS), lerp(0.62, 0.5, winS), lerp(0.39, 0.8, winS));
+      this.frame.material.opacity = smooth(invLerp(1.4, 2.2, et)) * 0.45;
+      this.frame.material.color.setRGB(lerp(0.78, 0.62, winS), lerp(0.62, 0.85, winS), lerp(0.39, 1.0, winS));
     }
 
     // the sweeping light: warm over the old cards, fades once they have all turned
