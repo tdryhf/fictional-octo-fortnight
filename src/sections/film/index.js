@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { ease, clamp, smooth, invLerp, lerp, rng } from '../../core/util.js';
 import { Plate, Sfx, SHOT, url, cover, fsQuad, VERT_FS, busUp } from '../title/lib.js';
+import './film.css';
 
 // seam timeline (seconds from the click)
 const SEAM = {
@@ -37,6 +38,11 @@ export default class Film extends Section {
     this.post = { bloom: 0, bloomThreshold: 0.92, bloomRadius: 0.5, toneMap: 0, vignette: 0, grain: 0.02 };
     this.plate = new Plate(ctx, 'media/film/film-hd.mp4', 'film', { loop: false });
     this.sfx = new Sfx(ctx, 'film-fx');
+    // A single wrapper cue clarifies the class mark on the film's final hold without altering the MP4.
+    this.classMark = document.createElement('div');
+    this.classMark.className = 'film-class-mark';
+    this.classMark.innerHTML = '<span class="film-class-word">Class 8I Assembly</span><span class="film-class-sweep"></span>';
+    this.el.appendChild(this.classMark);
     this.camera = new THREE.PerspectiveCamera(FOV, ctx.size.aspect, 0.01, 50);
     this.camera.position.set(0, 0, DIST);
 
@@ -278,6 +284,7 @@ export default class Film extends Section {
     const U = this.U;
     this.resize(this.ctx.size.w, this.ctx.size.h);
     this.seamT = null; this.endT = 0; this.ended = false; this.leaving = false;
+    this.classMark.classList.remove('on');
     U.uStill.value = 0; U.uFilmScale.value = 1;
     this.camera.position.set(0, 0, DIST);
     this.plate.video.currentTime = 0;
@@ -369,12 +376,14 @@ export default class Film extends Section {
       // held last frame: never dead-still, a slow breath in
       this.endT += dt;
       U.uFilmScale.value = 1 + 0.03 * smooth(this.endT / 14);
+      this.classMark.classList.toggle('on', this.endT > 0.7);
     }
   }
   shotSync() { return this.plate.settle(); }
 
   async leave() {
     this.leaving = true;
+    this.classMark.classList.remove('on');
     if (!this.ended) {
       // mid-film: dissolve to the closing frame so the prayer always opens on the holi cloud
       const U = this.U, s0 = U.uFilmScale.value;
