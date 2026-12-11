@@ -26,7 +26,10 @@ const CSS = /* css */`
 .pr-instr { top:40vh; font:italic 400 5.2vh/1.3 var(--serif-2); color:var(--paper); text-shadow:0 0 3vh rgba(0,0,0,.6); }
 .pr-lines { top:20.5vh; }
 .pr-line { display:block; font:600 4.7vh/1.36 var(--serif-2); color:#f6ecd8; text-shadow:0 0 2.4vh rgba(0,0,0,.65); }
-.pr-close { top:61vh; font:italic 400 4.5vh/1.3 var(--serif); color:var(--dawn); text-shadow:0 0 1.2vh rgba(0,0,0,.9), 0 0 4vh rgba(0,0,0,.8); }
+.pr-close { top:60vh; font:italic 400 4.5vh/1.3 var(--serif); color:#ffe2b8; text-shadow:0 0 .4vh rgba(0,0,0,.95), 0 0 1.2vh rgba(0,0,0,.9), 0 0 4vh rgba(0,0,0,.8); }
+/* a soft dark scrim so the closing line stays crisp over the sunrise glow */
+.pr-close::before { content:''; position:absolute; z-index:-1; left:20%; right:20%; top:-3vh; bottom:-3vh;
+  background:radial-gradient(closest-side, rgba(0,0,0,.6), rgba(0,0,0,.3) 60%, transparent); }
 `;
 
 export default class Prayer extends Section {
@@ -252,7 +255,7 @@ export default class Prayer extends Section {
     return [
       { dawn: 0.75, spread: 0.32, sun: 1.0, elev: 0.5 },
       { dawn: 0.85, spread: 0.45, sun: 0.9, elev: 0.55 },
-      { dawn: 1.0, spread: 0.62, sun: 0.95, elev: 0.62 },
+      { dawn: 1.0, spread: 0.62, sun: 0.55, elev: 0.5 },   // the closing line sits just above the sun: core dimmed and kept low
     ][step];
   }
 
