@@ -200,6 +200,8 @@ export function storySkit(Base) {
     constructor(ctx) {
       super(ctx);
       this.cfg = { ...this.cfg, hero: STORY.hero, name: STORY.name, pairs: STORY.flips.map((f) => [f.old, f.now]) };
+      // the present is clean daylight in one cool future blue, not three neon colours
+      this.U.uA.value = new THREE.Color('#9fd8ff'); this.U.uB.value = new THREE.Color('#5d9be0'); this.U.uC.value = new THREE.Color('#d8f0ff');
       this.steps = 4;
       this.stepT = 0;
     }
@@ -465,8 +467,8 @@ export function storySkit(Base) {
         const k = step === 0 ? 0 : step === 1 ? ease.silk(invLerp(0.45 + i * 0.32, 1.25 + i * 0.32, st)) : 1;
         const on = flip && flip.who === c.id ? fIn * (1 - fOut) : step >= 3 ? 1 : 0;
         const flipK = step === 2 ? Math.sin(Math.PI * clamp(invLerp(1.15 + (4 - i) * 0.06, 1.85 + (4 - i) * 0.06, st))) : 0;   // a quick turn, right to left with the light
-        n.style.opacity = (k * fade * ((past || present) ? 0.6 + 0.4 * on : 1)).toFixed(3);
-        n.style.transform = `translate3d(0, ${((1 - k) * 6 - on * 1.6).toFixed(2)}vh, 0) rotateX(${(flipK * 90).toFixed(1)}deg)`;
+        n.style.opacity = (k * fade * ((past || present) ? 0.6 + 0.4 * on : 1) * (1 - 0.5 * flipK)).toFixed(3);      // dissolves through, never gone
+        n.style.transform = `translate3d(0, ${((1 - k) * 6 - on * 1.6).toFixed(2)}vh, 0)`;
         n.classList.toggle('on', on > 0.5);
       });
       // the old line (past) and its strike as the light comes
