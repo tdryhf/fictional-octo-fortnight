@@ -8,7 +8,7 @@
 // Steps: 0  the stage builds itself (above), the play deck appears once everything has landed
 //        1  THE DROP: the track starts (if it is not already playing), the spots settle into two
 //           colours (warm bronze and pale blue) with the drum kit as the hero, soft sweep beams fire
-//           from behind the LED wall, the wall runs a two-colour spectrum at half brightness, and
+//           from behind the LED wall, the wall runs a quiet two-colour spectrum, and
 //           the gear plays along: the kick drum's port and rings thump on every kick,
 //           cymbals swing, strings shimmer, speaker cones pump, the mic grille glows with the vocal.
 //           With no file the visuals run on a simulated groove so rehearsals still look right.
@@ -88,7 +88,7 @@ void main(){
   vec3 ember = vec3(0.9, 0.22, 0.12) * (0.05 + 0.05 * sin(uT * 0.7 + x * 9.0 + y * 4.0)) * (1.0 - smoothstep(0.0, 0.8, y));
   float tw = step(0.985, h(c + floor(uT * 3.0))) * 0.25;
   vec3 hot = mix(vec3(0.91, 0.77, 0.54), vec3(0.62, 0.85, 1.0), smoothstep(0.15, 0.85, y + 0.15 * sin(uHue * 6.2831 + x * 3.0)));
-  vec3 col = (ember + hot * lit * (0.17 + 0.2 * y) + vec3(1.0, 0.6, 0.4) * tw * 0.12) * dot_ * uOn;
+  vec3 col = (ember + hot * lit * (0.09 + 0.1 * y) + vec3(1.0, 0.6, 0.4) * tw * 0.12) * dot_ * uOn;
   col *= (1.0 - smoothstep(0.7, 1.0, vUv.y)) * smoothstep(0.0, 0.05, vUv.y);
   gl_FragColor = vec4(col * uLight, 1.0);
 }`;
