@@ -74,7 +74,7 @@ export class Post {
     const p = { ...POST_DEFAULTS, ...(section.post || {}) };
     if (this.direct) return this.renderDirect(section, p);
     this.renderPass.scene = section.scene; this.renderPass.camera = section.camera;
-    this.bloom.enabled = p.bloom > 0.001 && !this.noBloom;
+    this.bloom.enabled = p.bloom > 0.001 && !this.noBloom && !this.lowPower;   // lowPower: L key
     this.bloom.strength = p.bloom; this.bloom.radius = p.bloomRadius; this.bloom.threshold = p.bloomThreshold;
     const u = this.grade.uniforms;
     u.uExposure.value = p.exposure; u.uToneMap.value = p.toneMap; u.uVignette.value = p.vignette;

@@ -16,6 +16,8 @@ const DEV = {
   shot: params.has('shot'),               // screenshot mode: no start screen, no real-time loop
   hud: params.has('hud'),
 };
+// The safety net (public/safety/net.js) loads before this bundle. A stand-in keeps every hook safe if it didn't.
+const SAFETY = window.SAFETY || { at() {}, beat() {}, cover() {}, uncover() {}, booted_() {}, count: () => 0, hasStill: () => false, stillLuma: () => null, reloadInto() {}, stills() {}, covering: null, mode: 'live', resumeInfo: null };
 
 class Show {
   constructor() {
@@ -36,8 +38,25 @@ class Show {
       const log = (sh) => (gl.getShaderInfoLog(sh) || '').trim();
       console.error('shader failed on this GPU', { program: (gl.getProgramInfoLog(program) || '').trim(), vertex: log(vs), fragment: log(fs) });
     };
-    canvas.addEventListener('webglcontextlost', () => { this.contextLost = true; console.error('WebGL context lost: waiting for the browser to restore it'); });
-    canvas.addEventListener('webglcontextrestored', () => { this.contextLost = false; console.warn('WebGL context restored'); });
+    // Graphics context lost (driver reset, GPU hiccup): show the slide's still at once, ask the browser for the
+    // context back, and if it never returns, reload straight into the same slide (the still stays up throughout).
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); this.contextLost = true; console.error('WebGL context lost: waiting for the browser to restore it');
+      if (DEV.shot) return;
+      SAFETY.cover('context');
+      clearTimeout(this._ctxT1); clearTimeout(this._ctxT2);
+      this._ctxT1 = setTimeout(() => { if (this.contextLost) { try { this.renderer.forceContextRestore(); } catch (err) { /* only works for a deliberate loss */ } } }, 2500);
+      this._ctxT2 = setTimeout(() => { if (this.contextLost) SAFETY.reloadInto('graphics context did not come back'); }, 6000);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false; this._restoredAt = performance.now(); console.warn('WebGL context restored');
+      clearTimeout(this._ctxT1); clearTimeout(this._ctxT2);
+      try { this.resize(); } catch (err) { console.error(err); }
+    });
+    // L: low-power mode (lower resolution, no glow). Kept across reloads.
+    this.prFull = this.pixelRatio;
+    this.low = localStorage.getItem('low') === '1';
+    if (this.low) this.applyLow();
     this.audio = new ShowAudio();
     this.media = new Media(this.audio);
     this.overlayRoot = document.getElementById('overlay');
@@ -67,20 +86,32 @@ class Show {
       }
       this.warmRT?.dispose(); this.warmRT = null;
     }
+    // A slide that failed to load on this device but has backup stills plays as its stills instead of being skipped.
+    if (!DEV.shot) for (const s of this.sections) {
+      const n = s.failed && SAFETY.count(s.constructor.id);
+      if (n) { s.failed = false; s.stillOnly = true; s.steps = n; console.warn('slide plays as stills on this device', s.constructor.id); }
+    }
     this.bindInput();
     addEventListener('resize', () => this.resize());
+    const resume = !DEV.shot && !DEV.section && SAFETY.resumeInfo;
     if (DEV.section) {
       const i = this.sections.findIndex((s) => s.constructor.id === DEV.section);
       await this.start(Math.max(0, i), DEV.step);
+    } else if (resume) {
+      // back from a reload after a graphics failure: carry on at the same slide and step, no start screen
+      const i = this.sections.findIndex((s) => s.constructor.id === resume.id);
+      document.getElementById('start')?.remove();
+      await this.start(this.usable(Math.max(0, i)), resume.step, true);
     }
     if (DEV.shot) { window.READY = true; return; }
-    if (!DEV.section) document.body.classList.add('ready');
+    if (!DEV.section && !resume) document.body.classList.add('ready');
     let last = performance.now();
     const loop = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       requestAnimationFrame(loop);                   // schedule first: one bad frame must never freeze the show
       try { this.frame(dt); } catch (e) { if (!this._errOnce) { this._errOnce = true; console.error(e); } }
     };
+    SAFETY.booted_();
     requestAnimationFrame(loop);
     window.READY = true;
   }
@@ -131,40 +162,73 @@ class Show {
     this.post.checkBroken((m) => this.brokenMat(m));
   }
 
-  async start(i, step = 0) {
+  async start(i, step = 0, instant = false) {
     document.body.classList.remove('ready'); document.body.classList.add('live');
     if (DEV.shot || DEV.section) document.getElementById('start')?.remove();
-    await this.audio.unlock().catch(() => {});
+    // without a click the browser may never let audio start: don't let that hold up the picture
+    await Promise.race([this.audio.unlock().catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
     this.enter(i, { id: null, tex: null, state: null });
-    if (step) for (let k = 1; k <= step; k++) this.cur.setStep(k, k < step || DEV.shot);
+    if (step && this.cur.stillOnly) { this.cur.step = Math.min(step, this.cur.steps - 1); this.hud(); }
+    else if (step) for (let k = 1; k <= step; k++) { try { this.cur.setStep(k, k < step || DEV.shot || instant); } catch (e) { this.fault(e); break; } }
+    this.hud();
     if (DEV.fast) this.advance(DEV.fast);
   }
 
   enter(i, from) {
     this.idx = i; this.cur = this.sections[i];
     this.cur.time = 0; this.cur.step = 0; this.cur.broken = false;
+    if (this.cur.stillOnly) { this.cur.broken = true; this.hud(); SAFETY.cover('fault'); return; }
+    if (SAFETY.covering === 'fault') SAFETY.uncover('new slide');
     this.cur.el.style.display = '';
     this.cur.resize(this.size.w, this.size.h);
-    this.cur.enter(from);
+    try { this.cur.enter(from); } catch (e) { this.hud(); this.fault(e); return; }
     this.hud();
   }
 
   frame(dt) {
+    if (this.paused) return;                         // the stills player has the screen
     this.time += dt;
     tick(dt);
     if (this.cur) {
       this.cur.time += dt;
       if (DEV.shot) { this.cur.update(this.cur.time, dt); this.post.render(this.cur, this.time); return; }
+      if (this.cur.stillOnly) { SAFETY.beat(); return; }   // its still is on screen; nothing to draw
       // A part that throws on this device must not freeze the hall on its last frame: note it, keep
       // drawing, and let the next click move past it.
       try { this.cur.update(this.cur.time, dt); } catch (e) { this.fault(e); }
-      try { this.post.render(this.cur, this.time); } catch (e) { this.fault(e); }
+      let drew = false;
+      if (!this.contextLost) { try { this.post.render(this.cur, this.time); drew = true; } catch (e) { this.fault(e); } }
       if (this.shaderFail !== this._shaderSeen) { this._shaderSeen = this.shaderFail; this.hideBroken(this.cur); }
+      if (drew) { SAFETY.beat(); this.checkBlank(); }
     }
   }
   fault(e) {
     if (!this.cur.broken) console.error('section failed', this.cur.constructor.id, e);
     this.cur.broken = true;
+    if (!DEV.shot) SAFETY.cover('fault');            // its backup still goes up over the broken slide
+  }
+  /**
+   * Once a second, look at the frame just drawn (shrunk to 32x18). The show's film grain means a working
+   * frame is never exactly black, so an all-zero frame for 2 s means the slide is drawing nothing: put its
+   * still up, and take it down as soon as the picture comes back.
+   */
+  checkBlank() {
+    const now = performance.now();
+    if (now - (this._blankAt || 0) < 1000) return;
+    this._blankAt = now;
+    if (this.black || this.post.fade + ((this.cur.post && this.cur.post.fade) || 0) > 0.02 || this.busy || SAFETY.mode !== 'live') { this._blankN = 0; return; }
+    if (!this._blankN && this.cur.time < 2.5) return;   // let a slide's own entry play from dark
+    try {
+      if (!this._probe) { const c = document.createElement('canvas'); c.width = 32; c.height = 18; this._probe = c.getContext('2d', { willReadFrequently: true }); }
+      this._probe.drawImage(this.renderer.domElement, 0, 0, 32, 18);
+      const d = this._probe.getImageData(0, 0, 32, 18).data;
+      let mx = 0; for (let k = 0; k < d.length; k += 4) mx = Math.max(mx, d[k], d[k + 1], d[k + 2]);
+      if (mx > 2) { this._blankN = 0; if (SAFETY.covering === 'blank') SAFETY.uncover('picture is back'); return; }
+      this._blankN = (this._blankN || 0) + 1;
+      const id = this.cur.constructor.id, luma = SAFETY.stillLuma(id, this.cur.step);
+      if (this._blankN >= 2 && (luma === null || luma > 6) && SAFETY.hasStill(id, this.cur.step)) SAFETY.cover('blank');
+      if (this._blankN >= 5 && this._restoredAt && now - this._restoredAt < 30000) SAFETY.reloadInto('picture stayed black after the graphics came back');
+    } catch (e) { /* reading the frame is only a check: never let it break the show */ }
   }
   /** Next section index that loaded, from i on. */
   usable(i) { while (i < this.sections.length - 1 && this.sections[i].failed) i++; return i; }
@@ -212,7 +276,13 @@ class Show {
 
   async next() {
     if (this.busy || !this.cur) return;
-    if (this.cur.broken) { if (this.idx < this.sections.length - 1) this.jump(this.usable(this.idx + 1)); return; }
+    if (this.cur.broken) {
+      // a broken slide still steps through its backup stills before moving on
+      const id = this.cur.constructor.id;
+      if (SAFETY.hasStill(id, this.cur.step + 1)) { this.cur.step++; this.hud(); SAFETY.cover('fault'); return; }
+      if (this.idx < this.sections.length - 1) this.jump(this.usable(this.idx + 1));
+      return;
+    }
     try {
       if (this.cur.hurry()) return;                  // an impatient click finishes the reveal first
       if (this.cur.step < this.cur.steps - 1) { this.cur.setStep(this.cur.step + 1); this.hud(); return; }
@@ -221,7 +291,8 @@ class Show {
   }
   prev() {
     if (this.busy || !this.cur) return;
-    if (this.cur.step > 0) { this.cur.setStep(this.cur.step - 1, true); this.hud(); return; }
+    if (this.cur.broken && this.cur.step > 0) { this.cur.step--; this.hud(); SAFETY.cover('fault'); return; }
+    if (this.cur.step > 0) { try { this.cur.setStep(this.cur.step - 1, true); } catch (e) { this.fault(e); } this.hud(); return; }
     if (this.idx > 0) { const i = this.usableBack(this.idx - 1); if (i !== this.idx) this.jump(i, true); }
   }
   /** Animated hand-off to section i. */
@@ -248,8 +319,39 @@ class Show {
     if (this.cur) { try { this.cur.exit(); } catch (e) { console.error(e); } this.cur.el.style.display = 'none'; }
     try {
       this.enter(i, { id: null, tex: null, state: null });
-      if (atEnd) for (let k = 1; k < this.cur.steps; k++) this.cur.setStep(k, true);
+      if (atEnd && this.cur.stillOnly) this.cur.step = this.cur.steps - 1;
+      else if (atEnd && !this.cur.broken) for (let k = 1; k < this.cur.steps; k++) this.cur.setStep(k, true);
     } catch (e) { this.fault(e); }
+    this.hud();
+  }
+
+  /** Low-power mode (L): 0.75 pixel ratio and no glow pass. Pressing L again restores the normal look. */
+  applyLow() {
+    this.post.lowPower = this.low;
+    this.pixelRatio = this.low ? Math.min(this.prFull, 0.75) : this.prFull;
+    this.renderer.setPixelRatio(this.pixelRatio);
+    if (this.sections) this.resize();
+    else { this.renderer.setSize(this.size.w, this.size.h, false); this.post.setSize(this.size.w * this.pixelRatio, this.size.h * this.pixelRatio); }
+  }
+  toggleLow() {
+    this.low = !this.low; localStorage.setItem('low', this.low ? '1' : '0');
+    this.applyLow(); console.warn('low-power mode', this.low ? 'on' : 'off');
+  }
+  /** The stills player (S) takes the screen: stop drawing and silence the show. */
+  pauseForStills() {
+    this.paused = true;
+    try { this.audio.ac.suspend(); } catch (e) { /* ignore */ }
+  }
+  /** Back from the stills player at this slide and step. */
+  resumeFromStills(id, step) {
+    this.paused = false;
+    this.audio.unlock().catch(() => {});
+    let i = this.sections.findIndex((s) => s.constructor.id === id);
+    if (i < 0) i = Math.max(0, this.idx);
+    this.busy = false; cancelAll();
+    this.jump(i);
+    if (this.cur.stillOnly || this.cur.broken) this.cur.step = Math.min(step, this.cur.steps - 1);
+    else for (let k = 1; k <= step && k < this.cur.steps; k++) { try { this.cur.setStep(k, true); } catch (e) { this.fault(e); break; } }
     this.hud();
   }
 
@@ -276,6 +378,7 @@ class Show {
       if (e.repeat) return;                          // a held clicker button never skips
       const k = e.key;
       if (document.body.classList.contains('ready')) { if (k !== 'F' && k !== 'f') { this.start(0); return; } }
+      if (this.audio.ac.state !== 'running') this.audio.unlock().catch(() => {});   // after a reload, the first press brings sound back
       const now = performance.now();
       if (nextKeys.includes(k)) { e.preventDefault(); if (now - lastKey < 220) return; lastKey = now; this.next(); }
       else if (prevKeys.includes(k)) { e.preventDefault(); if (now - lastKey < 220) return; lastKey = now; this.prev(); }
@@ -286,10 +389,12 @@ class Show {
       // 1-9 then 0, -, = jump to the 1st..12th slide that can play; End jumps to the last
       else if ('1234567890-='.includes(k) && k.length === 1) { const list = this.playable(), n = '1234567890-='.indexOf(k); if (n < list.length) this.jump(list[n]); }
       else if (k === 'End') this.jump(this.usableBack(this.sections.length - 1));
+      else if (k === 'l' || k === 'L') this.toggleLow();
       else if (k === 'q' || k === 'Q') { const pr = this.pixelRatio > 1 ? 1 : Math.min(2, devicePixelRatio || 1); localStorage.setItem('pr', pr); location.reload(); }
     });
     addEventListener('pointerdown', (e) => {
       if (document.body.classList.contains('ready')) { this.start(0); return; }
+      if (this.audio.ac.state !== 'running') this.audio.unlock().catch(() => {});
       if (e.button === 0) this.next(); else if (e.button === 2) this.prev();
     });
     addEventListener('contextmenu', (e) => e.preventDefault());
@@ -304,7 +409,10 @@ class Show {
     const h = document.getElementById('hud'); if (!h) return;
     h.style.display = DEV.hud ? 'block' : 'none';
     if (this.cur) h.textContent = `${this.idx + 1}/${this.sections.length} ${this.cur.constructor.title} · step ${this.cur.step + 1}/${this.cur.steps}`;
+    if (this.cur && !DEV.shot) SAFETY.at(this.cur.constructor.id, this.cur.step, this.cur.constructor.title);
   }
 }
 
-new Show().boot().catch((e) => { console.error(e); window.BOOT_ERROR = String(e && e.stack || e); });
+// If the show can't even be built here (no WebGL at all), the safety net's stills player takes over.
+try { new Show().boot().catch((e) => { console.error(e); window.BOOT_ERROR = String(e && e.stack || e); }); }
+catch (e) { console.error(e); window.BOOT_ERROR = String(e && e.stack || e); }
