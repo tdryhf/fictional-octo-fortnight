@@ -322,3 +322,135 @@ export class Aperture {
   }
   release() { this.active = false; this.mesh.visible = false; }
 }
+
+/* ------------------------------------------------------------------------------- Gold string */
+// Skit 1 -> Band (CONTRACT seam 5). close(): the last frame folds shut like a book closing away from
+// the camera, top and bottom halves hinging back on the centre line, until it is edge-on: one
+// warm-gold string (#e9c48a), horizontal, centred, full width, humming on black.
+// open() (the Band's entry): the string is plucked, then splits into two black doors that swing
+// open toward and past the camera, their inner edges still glowing gold, onto the stage.
+const FOLD_VS = /* glsl */`
+uniform float uK, uH; varying vec2 vUv; varying float vShade;
+void main(){
+  vUv = uv;
+  float dy = uv.y - 0.5, s = sign(dy), a = uK*1.5708;
+  // a little curl: the far edges lead, as paper does when it folds
+  float ac = min(a*(1.0 + 0.18*abs(dy)*2.0), 1.5708);
+  vec3 pos = vec3(position.x, 0.5 + dy*cos(ac), -abs(dy)*sin(ac)*uH);
+  vShade = cos(ac);
+  gl_Position = projectionMatrix*modelViewMatrix*vec4(pos, 1.0);
+}`;
+const FOLD_FS = /* glsl */`
+uniform sampler2D tPrev; uniform float uK; uniform vec3 uCol; varying vec2 vUv; varying float vShade;
+void main(){
+  vec3 c = texture2D(tPrev, vUv).rgb;
+  // the pages darken as they turn away; the light gathers along the fold, in the string's colour
+  float fold = exp(-abs(vUv.y - 0.5)*18.0);
+  c = c*mix(0.25, 1.0, vShade) + uCol*fold*uK*1.2;
+  float a = 1.0 - smoothstep(0.9, 1.0, uK);
+  gl_FragColor = vec4(c*a, a);
+}`;
+const STRING_FS = /* glsl */`
+uniform float uI, uAmp, uPhase, uMode; uniform vec3 uCol; uniform vec2 uView; varying vec2 vUv;
+void main(){
+  float x = vUv.x;
+  // the standing wave of a plucked string: fixed at both ends, the fundamental plus a little of the 2nd
+  float y = 0.5 + uAmp*(sin(3.14159*x)*sin(uPhase) + 0.3*sin(6.28318*x)*sin(uPhase*2.03 + 0.7));
+  float d = abs(vUv.y - y)*uView.y;                       // distance in drawing-buffer pixels
+  float px = uView.y/1080.0;
+  float core = exp(-d*d/(2.2*px*px))*1.7 + exp(-d/(7.0*px))*0.4 + exp(-d/(60.0*px))*0.07;
+  float ends = smoothstep(0.0, 0.03, x)*smoothstep(1.0, 0.97, x);
+  vec3 col = mix(uCol, vec3(1.0, 0.97, 0.9), clamp(core*0.35, 0.0, 1.0))*core*uI*mix(0.6, 1.0, ends);
+  gl_FragColor = vec4(col, 0.0);                                  // additive
+}`;
+const DOOR_FS = /* glsl */`
+uniform float uK, uTop; uniform vec3 uCol; uniform vec2 uView; varying vec2 vUv;
+void main(){
+  // inner edge (the split string) is at v = 0 on the bottom door's top edge, v = 1 ... we pass uTop
+  float e = uTop > 0.5 ? vUv.y : 1.0 - vUv.y;               // 0 at the inner (string) edge
+  float d = e*uView.y*0.5, px = uView.y/1080.0;
+  float glow = (exp(-d/(3.0*px))*1.2 + exp(-d/(40.0*px))*0.15)*(1.0 - smoothstep(0.55, 1.0, uK));
+  gl_FragColor = vec4(uCol*glow, 1.0);
+}`;
+
+export class GoldString {
+  constructor(camera, { color = '#e9c48a' } = {}) {
+    this.camera = camera;
+    this.col = new THREE.Color(color);
+    this.black = blackBacking(camera);
+    this.u = { uK: { value: 0 }, uH: { value: 1 }, uCol: { value: this.col } };
+    this.frame = new HeldFrame(camera, FOLD_FS, this.u, { segments: 96, vertexShader: FOLD_VS, renderOrder: 998 });
+    this.su = { uI: { value: 0 }, uAmp: { value: 0 }, uPhase: { value: 0 }, uMode: { value: 1 }, uCol: { value: this.col } };
+    this.str = new HeldFrame(camera, STRING_FS, this.su, { renderOrder: 1000, D: 3.9 });
+    // the doors: two black half-screen panels hinged at the top and bottom edges of the view
+    this.doors = [];
+    for (const top of [1, 0]) {
+      const du = { uK: { value: 0 }, uTop: { value: top }, uCol: { value: this.col }, uView: this.str.u.uView };
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: du,
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
+        fragmentShader: DOOR_FS, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      m.geometry.translate(0, top ? -0.5 : 0.5, 0);           // hinge line on the outer edge
+      m.frustumCulled = false; m.renderOrder = 999;
+      const hinge = new THREE.Group(); hinge.add(m); hinge.visible = false; camera.add(hinge);
+      this.doors.push({ hinge, m, du, top });
+    }
+    this.t = -1;
+  }
+  _fitDoors(D = 3.95) {
+    const c = this.camera, h = 2 * D * Math.tan(THREE.MathUtils.degToRad(c.fov / 2)), w = h * c.aspect;
+    for (const d of this.doors) {
+      d.hinge.position.set(0, d.top ? h / 2 : -h / 2, -D);
+      d.m.scale.set(w * 1.01, h / 2 * 1.004, 1);
+    }
+  }
+  /** Skit 1's leave(): fold the frame shut into the string. */
+  async close(section, { dur = 1.25 } = {}) {
+    const ctx = section.ctx;
+    const { tex } = ctx.show.capture();
+    Object.assign(section.post, NEUTRAL);
+    this.frame.hold(ctx.renderer, tex);
+    this.str.hold(ctx.renderer, tex);                       // sizing only; the shader ignores the picture
+    this.black.visible = true;
+    await ctx.anim(dur, (k) => {
+      this.frame.fit(); this.str.fit();
+      this.u.uH.value = this.frame.h;
+      this.u.uK.value = k * k * (3 - 2 * k);
+      this.su.uI.value = Math.min(1, Math.max(0, (k - 0.45) / 0.45));
+      this.su.uAmp.value = 0.0025 * this.su.uI.value; this.su.uPhase.value = k * 60;
+    }, (t) => t);
+    this.frame.release();                                    // only the string, humming on black
+  }
+  /** The Band's enter(): pluck the string and swing the doors open. Returns false if there was no string. */
+  open(renderer, tex) {
+    if (!tex) { this.release(); return false; }
+    this.str.hold(renderer, tex);
+    for (const d of this.doors) d.hinge.visible = true;
+    this.t = 0; this._fitDoors(); this.update(0);
+    return true;
+  }
+  update(dt) {
+    if (this.t < 0) return;
+    this.t += Math.min(dt, 1 / 20); const t = this.t;          // a long first frame must not skip the pluck
+    this.str.fit(); this._fitDoors();
+    // pluck at 0.12 s: a bright twang that rings down
+    const pl = Math.max(0, t - 0.12);
+    this.su.uI.value = t < 0.12 ? 1 : 1 + 0.8 * Math.exp(-pl * 5);
+    this.su.uAmp.value = t < 0.12 ? 0.0025 : 0.03 * Math.exp(-pl * 3.2) + 0.002;
+    this.su.uPhase.value = t * 55;
+    // the doors start to swing as the ring dies, opening toward and past the camera
+    const k = Math.min(1, Math.max(0, (t - 0.5) / 1.5));
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    for (const d of this.doors) {
+      d.hinge.rotation.x = (d.top ? -1 : 1) * e * 1.95;     // past 90 degrees: edge-on, then gone
+      d.du.uK.value = k;
+    }
+    // the string itself splits into the doors' edges as they part
+    this.su.uI.value *= 1 - Math.min(1, k * 4);
+    if (k >= 1) this.release();
+  }
+  release() {
+    this.t = -1; this.frame.release(); this.str.release(); this.black.visible = false;
+    for (const d of this.doors) d.hinge.visible = false;
+    this.u.uK.value = 0; this.su.uI.value = 0;
+  }
+}

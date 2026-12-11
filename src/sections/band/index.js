@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, ease } from '../../core/util.js';
 import { Shatter } from '../_shared/shatter.js';
-import { Vortex } from '../_shared/exits.js';
+import { Vortex, GoldString } from '../_shared/exits.js';
 import { TrackDeck } from '../_shared/track.js';
 import { Cine } from '../_shared/cine.js';
 import { makeDrums, makeGuitar, makeMic, makeAmp } from './stage.js';
@@ -243,7 +243,8 @@ export default class Band extends Section {
     }
 
     this.shatter = new Shatter(this.camera);
-    this.vortex = new Vortex(this.camera);         // the exit: the stage is sucked into one star
+    this.vortex = new Vortex(this.camera);
+    this.goldString = new GoldString(this.camera);        // seam 5: Skit 1 hands over a gold string; we pluck it         // the exit: the stage is sucked into one star
     this.cine = new Cine(this.ctx.audio, 'band-fx', { wet: 0.36 });
     this.deck = new TrackDeck(this.ctx, this.el, { bus: 'band', sources: c.track || ['media/band/track.mp3'], bpm: c.bpm || 101, theme: 'band' });
     if (!SHOT) await this.deck.load();
@@ -304,9 +305,10 @@ export default class Band extends Section {
     this.el.classList.remove('bd-out', 'bd-kick');
     this.leaving = false; this.out = 0; this.dropT = Infinity; this.kick = 0; this.punch = 0; this.beatSeen = this.deck.beatCount; this.hue = 0;
     this.ctx.audio.bus('band-fx').gain.value = 1;
-    this.vortex.release();
-    const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'explode', origin: [0.5, 0.45], dur: 1.2 });
-    this.t0 = had ? 0.5 : 0.15;                           // the title starts rising
+    this.vortex.release(); this.goldString.release();
+    const plucked = !!(from && from.tex && from.state && from.state.string) && this.goldString.open(this.ctx.renderer, from.tex);
+    const had = !plucked && this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'explode', origin: [0.5, 0.45], dur: 1.2 });
+    this.t0 = plucked ? 1.0 : had ? 0.5 : 0.15;          // the title starts rising
     this.gearT = this.t0 + 0.9;                           // the first spot snaps on
     for (const r of this.rig) { r.landed = false; r.lit = false; r.on = 0; r.wob = 0; r.labEl?.classList.remove('on'); }
     Object.assign(this.post, POST, { toneMap: had ? 0 : 1, vignette: had ? 0 : POST.vignette, grain: had ? 0 : POST.grain });
@@ -323,7 +325,7 @@ export default class Band extends Section {
   }
   /** Jump the entry to its settled state. */
   settle() {
-    this.shatter.finish(); Object.assign(this.post, POST);
+    this.shatter.finish(); this.goldString.release(); Object.assign(this.post, POST);
     const back = this.time - 8;
     this.t0 = Math.min(this.t0, back); this.gearT = Math.min(this.gearT, back + 0.9);
     for (const r of this.rig) { r.landed = true; r.lit = true; }
@@ -342,7 +344,7 @@ export default class Band extends Section {
 
   /* ------------------------------------------------------------------ frame */
   update(t, dt) {
-    this.shatter.update(dt);
+    this.shatter.update(dt); this.goldString.update(dt);
     const D = this.deck; D.update(t, dt);
     const idle = D.playing ? 0 : 1;
     for (let b = 0; b < 96; b++) this.barData[b * 4] = Math.min(255, (D.bars[b] + idle * (0.08 + 0.04 * Math.sin(t * 1.1 + b * 0.3))) * 255);
@@ -506,6 +508,7 @@ export default class Band extends Section {
   }
 
   exit() {
+    this.goldString.release();
     this.deck.stop(0.6); this.deck.show(false); this.deckShown = false;
     this.padStop?.(0.6); this.padStop = null;
     if (this.sound) this.ctx.audio.fade('band-fx', 0, 0.8);

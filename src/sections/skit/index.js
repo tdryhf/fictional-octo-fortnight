@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, smoother, ease, invLerp } from '../../core/util.js';
 import { HeldFrame } from '../_shared/frame.js';
+import { GoldString } from '../_shared/exits.js';
 import { Cine } from '../_shared/cine.js';
 import { storySkit } from './story1.js';
 
@@ -253,6 +254,7 @@ function makeSeamSkit(index) {
       this.starU = { uFade: { value: 1 }, uLen: { value: 0 }, uThin: { value: 0 }, uFlick: { value: 1 }, uPt: { value: new THREE.Vector2(0.5, 0.5) }, uCol: { value: new THREE.Color() } };
       this.star = new HeldFrame(this.camera, STAR_FS, this.starU);
       this.cine = new Cine(this.ctx.audio, this.constructor.id, { wet: 0.34 });
+      if (index === 0) this.goldString = new GoldString(this.camera);   // seam 5 into the Band
     }
     get sound() { return !SHOT && this.ctx.audio.ac.state === 'running'; }
 
@@ -344,11 +346,16 @@ function makeSeamSkit(index) {
     }
 
     async leave() {
+      if (this.goldString) {
+        // seam 5: the house folds shut into one warm-gold string, which the band plucks
+        await this.goldString.close(this, { dur: 1.25 });
+        return { string: true, color: '#e9c48a' };
+      }
       // the present, having won, holds still for a beat and brightens: the next slide takes it from here
       await this.ctx.anim(0.7, (k) => { this.camera.position.z -= k * 0.2; this.post.exposure = 1 + k * 0.25; }, ease.silk);
       return null;
     }
-    exit() { this.padStop?.(1); this.padStop = null; if (this.sound) this.ctx.audio.fade(this.constructor.id, 0, 1); this.post.exposure = 1; this.el.style.display = 'none'; }
+    exit() { this.padStop?.(1); this.padStop = null; if (this.sound) this.ctx.audio.fade(this.constructor.id, 0, 1); this.post.exposure = 1; this.el.style.display = 'none'; this.goldString?.release(); }
     resize(w, h) { super.resize(w, h); this.tear?.fit(); this.star?.fit(); }
   };
 }
