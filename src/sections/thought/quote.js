@@ -161,7 +161,7 @@ void main(){
 const PAST_HI = new THREE.Color(1.0, 0.64, 0.32), MID_HI = new THREE.Color(1.0, 0.56, 0.5), FUT_HI = new THREE.Color(0.48, 0.74, 1.0);
 function hiAt(m, out) { return out.copy(PAST_HI).lerp(MID_HI, smooth(m / 0.55)).lerp(FUT_HI, smooth((m - 0.45) / 0.55)); }
 const SHEEN_TXT = [[248, 242, 230], [255, 214, 150]], SHEEN_EM = [[255, 213, 154], [255, 246, 228]];   // [base, lit]
-const SHEEN = { every: 9, pass: 2.2, width: 0.13 };   // a sheen crosses the finished quote every 9 s
+const SHEEN = { every: 9, pass: 3.0, width: 0.13, after: 3 };   // a slow sheen crosses the finished quote every 9 s, never in the first 3 s of the read
 
 export default class Thought extends Section {
   static id = 'thought';
@@ -173,7 +173,8 @@ export default class Thought extends Section {
     this.quote = readQuote(c);
     this.pages = paginate(this.quote);
     this.steps = 1 + this.pages.length;
-    this.post = { bloom: 0.3, bloomThreshold: 1.25, bloomRadius: 0.55, toneMap: 1, exposure: 1.0, vignette: 0.34, grain: 0.03, saturation: 1.0 };
+    // no bloom: on some GPUs it blew the mark's highlights into a hard white square; the soft light here is all drawn by shaders
+    this.post = { bloom: 0, bloomThreshold: 1.25, bloomRadius: 0.55, toneMap: 1, exposure: 1.0, vignette: 0.34, grain: 0.03, saturation: 1.0 };
     this.camera = new THREE.PerspectiveCamera(40, ctx.size.aspect, 0.1, 200);
     this.camera.position.set(0, 0, 10);
     this.scene.add(this.camera);
@@ -344,6 +345,7 @@ export default class Thought extends Section {
     this.isLast = k === this.pages.length - 1;
     this.tAuthor = Infinity;
     this.setCount(k);
+    this._settled = false;            // the new words must be settled visible too (a hurried page rebuilds its words)
     this.dom.by.style.display = this.isLast && this.hasAuthor ? '' : 'none';
     this.needLayout = true;
     this.layout();
@@ -460,7 +462,7 @@ export default class Thought extends Section {
     }
     if (t < this.revealEnd) this._settled = false;
     // a slow sheen of light passes across the finished words
-    const since = t - this.revealEnd - 0.6;
+    const since = t - this.revealEnd - SHEEN.after;
     if (this.page >= 0 && since > 0 && o < 1) {
       const ph = since % SHEEN.every, s = -0.35 + (ph / SHEEN.pass) * 1.9;
       const live = ph < SHEEN.pass;
@@ -527,6 +529,7 @@ export default class Thought extends Section {
     this.horizon.position.y = -(this.horizonY * 2 - 1) * halfH;
     this.horizonU.uGlint.value = 0.5 + Math.sin(t * 0.21) * 0.22;
     this.horizonU.uOn.value = ease.silk(clamp((t - this.tTitle - 0.4) / 1.8)) * (0.9 + 0.1 * Math.sin(t * 0.47));
+    this.rim.intensity = 14 * (1 - 0.6 * clamp((this.camPush || 0) / 1.6));
     this.rim.position.set(this.markPos.x + Math.sin(t * 0.5) * 3.2, this.markPos.y + 0.8, this.markPos.z + 2.2 + Math.cos(t * 0.5) * 1.2);
 
     // ---- camera: always drifting a little
