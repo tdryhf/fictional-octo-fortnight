@@ -1,16 +1,14 @@
-// SKIT 1, told as its own story: "Ghar Ki Soch" (Kartik's script, Today / Present): equality begins at home.
-//
-// It keeps the skit's past | present seam and its two entries (the torn page, the band's star) from index.js,
-// and adds the play itself:
-//   * a house drawn in light (two floors, five rooms, one per character), half old type, half new, cut by the seam
-//   * each room's window glows with its character's object: Papa's pan, Mummy's briefcase, Dadaji's knife,
-//     Rahul's chef hat, Priya's cricket bat
-//   * the cast across the bottom, one card each
-//   * the old thinking on the past side is struck out and rewritten on the present side, one line at a time,
-//     each tied to the character who proves it wrong in the play
-//   * the finale: the seam sweeps, every window lights, "Equality begins at home" (the play's closing line).
-// Steps: 0 title (the house draws itself behind it), 1 the house and its family, 2 old thinking / at home today
-//        (cycles on its own until the next click), 3 equality begins at home.
+// SKIT 1, told as its own story: "Ghar Ki Soch" (Kartik's script): equality begins at home.
+// The play is performed in two halves, the olden times and then today, so the slide is too:
+//   0 title: the house draws itself behind "Ghar Ki Soch" (the whole screen is the past)
+//   1 KAL / THEN: the old-thinking household. Warm sepia print, film grain, lamplight; each window holds the past's
+//     object (Papa's newspaper, Mummy's broom, Dadaji's armchair, Rahul's toy car, Priya's doll); the old lines,
+//     one at a time, in period type; the cast cards give the past's roles.
+//   2 the TRANSFORMATION, then AAJ / NOW: the old line is struck out, a band of light crosses the screen right to left,
+//     the house turns once as it passes, the old objects dissolve into the new (pan, briefcase, carrot, chef's hat,
+//     rocket), solar panels and a glass balcony draw on, the cards turn over. Then the present: cool future blue,
+//     each new line with the old one it replaces.
+//   3 finale: "Equality begins at home" (the play's closing line).
 import * as THREE from 'three';
 import { clamp, lerp, smooth, smoother, invLerp, ease, rng } from '../../core/util.js';
 import './story1.css';
@@ -21,14 +19,14 @@ export const STORY = {
   name: 'Equality begins at home',
   // rooms: [x0, y0, x1, y1] in house units (the house is 9 wide, the walls 4.4 high, the roof to 6.2)
   cast: [
-    { id: 'dadaji', name: 'Dadaji', role: 'Helps cook', icon: 'carrot', room: [1.5, -2.2, 4.5, 0] },
-    { id: 'papa', name: 'Papa', role: 'Cooks tonight', icon: 'pan', room: [-4.5, -2.2, -1.5, 0] },
-    { id: 'mummy', name: 'Mummy', role: 'Leads at work', icon: 'case', room: [-1.5, -2.2, 1.5, 0] },
-    { id: 'rahul', name: 'Rahul', role: 'Future chef', icon: 'chef', room: [-4.5, 0, 0, 2.2] },
-    { id: 'priya', name: 'Priya', role: 'Future engineer', icon: 'rocket', room: [0, 0, 4.5, 2.2] },
+    { id: 'dadaji', name: 'Dadaji', role: 'Helps cook', icon: 'carrot', oldRole: 'Set in his ways', oldIcon: 'chair', room: [1.5, -2.2, 4.5, 0] },
+    { id: 'papa', name: 'Papa', role: 'Cooks tonight', icon: 'pan', oldRole: 'Reads the paper', oldIcon: 'paper', room: [-4.5, -2.2, -1.5, 0] },
+    { id: 'mummy', name: 'Mummy', role: 'Leads at work', icon: 'case', oldRole: 'Does all chores', oldIcon: 'broom', room: [-1.5, -2.2, 1.5, 0] },
+    { id: 'rahul', name: 'Rahul', role: 'Future chef', icon: 'chef', oldRole: 'Never cooks', oldIcon: 'car', room: [-4.5, 0, 0, 2.2] },
+    { id: 'priya', name: 'Priya', role: 'Future engineer', icon: 'rocket', oldRole: 'Told to stay in', oldIcon: 'doll', room: [0, 0, 4.5, 2.2] },
   ],
-  oldLabel: 'Old thinking',
-  newLabel: 'At home today',
+  oldLabel: 'Kal · Then',
+  newLabel: 'Aaj · Now',
   flips: [
     { who: 'papa', old: "Housework is women's work", now: 'Housework is family work' },
     { who: 'mummy', old: "A woman's place is at home", now: 'Mummy leads the big meeting' },
@@ -39,7 +37,8 @@ export const STORY = {
   ],
   finale: ['Equality', 'begins at home'],
 };
-const FLIP = 4.4;          // seconds per old -> new line in step 2
+const FLIP = 4.0;          // seconds per line, in the past (old lines) and in the present (new lines)
+const TURN = 3.4;          // seconds the transformation takes, from the click until the present has settled
 
 // 24x24 stroke icons (also drawn into the windows)
 export const ICONS = {
@@ -48,6 +47,12 @@ export const ICONS = {
   carrot: 'M4 20C6 14 10.5 9.5 15 8.5C15.5 13 10.5 17.5 4 20Z M8.5 15.5l2 1 M11 12.5l1.8 1 M15 8.5l1.5-5 M15 8.5l5.5-1 M15 8.5l4-4',
   chef: 'M7 14h10v6H7z M7 14c-3 0-4-3-2.5-5c1-1.4 2.6-1.4 3.4-.8c.4-2.2 2-3.2 4.1-3.2s3.7 1 4.1 3.2c.8-.6 2.4-.6 3.4.8c1.5 2 .5 5-2.5 5 M7 17h10',
   rocket: 'M12 2c3 2.2 4.8 6 4 11l-4 3-4-3c-.8-5 1-8.8 4-11z M12 9m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M8 13l-3 2.2V19l3.6-1.8 M16 13l3 2.2V19l-3.6-1.8 M10.5 19.5L12 22l1.5-2.5',
+  // the past's objects, which turn into the ones above
+  paper: 'M4 5h13v14H6a2 2 0 0 1-2-2z M17 8h3v9a2 2 0 0 1-2 2 M7 8h7 M7 11h7 M7 14h4',
+  broom: 'M15 2l-3 9 M6 11h10l1.5 10h-13z M9 14l-.8 7 M12 14v7 M15 14l.8 7',
+  chair: 'M6 11V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v5 M3 10h3v4h12v-4h3v7H3z M5 17v3 M19 17v3',
+  car: 'M3 15l2-5h13l3 5v3H3z M6 10l2-3h7l2 3 M7.5 18m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M16.5 18m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0',
+  doll: 'M12 3m-2.6 0a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0 M12 8.5l-5.5 12h11z M8.5 12.5h7 M10 20.5v1.5 M14 20.5v1.5',
 };
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 
@@ -77,18 +82,26 @@ void main(){
 const WIN_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }';
 const WIN_FS = /* glsl */`
 ${COMMON}
-uniform sampler2D tIcon; uniform float uLit, uHi, uOp; varying vec2 vUv;
+uniform sampler2D tIcon, tOld; uniform float uLit, uHi, uOp, uMorph; varying vec2 vUv;
+float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
+  return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }
 void main(){
   float s = side();
   vec2 c = vUv - 0.5;
   float glow = 1.0 - smoothstep(0.1, 0.75, length(c*vec2(0.9, 1.2)));
   vec3 lamp = mix(vec3(1.0, 0.72, 0.38), mix(vec3(1.0, 0.9, 0.75), now(vUv.y*0.4 + uT*0.03), 0.35), s);
-  float ic = texture2D(tIcon, vUv).r;
+  // the old object dissolves into the new one, with a bright edge where it is turning
+  float n = vn(vUv*9.0)*0.7 + vn(vUv*23.0)*0.3;
+  float m = uMorph*1.2 - 0.1;
+  float k = smoothstep(m - 0.03, m + 0.03, n);           // 1 = still old here
+  float ic = mix(texture2D(tIcon, vUv).r, texture2D(tOld, vUv).r, k);
+  float rim = (1.0 - smoothstep(0.0, 0.07, abs(n - m)))*step(0.001, uMorph)*step(uMorph, 0.999);
   float blind = 0.86 + 0.14*smoothstep(0.2, 0.5, abs(fract(vUv.y*9.0) - 0.5));      // soft blinds in the glass
-  float flick = 0.97 + 0.03*sin(uT*7.3 + vUv.x*3.0)*sin(uT*3.1);
+  float flick = 1.0 - mix(0.09, 0.03, s)*(0.5 + 0.5*sin(uT*7.3 + vUv.x*3.0)*sin(uT*3.1));   // the old lamp flickers more
   vec3 col = lamp*(0.22 + 0.55*glow)*uLit*(1.0 + uHi*0.9)*blind*flick;
   col = mix(col, col*0.12, ic*uLit);                                   // the object stands against the light
-  col += vec3(1.0)*uHi*glow*0.25;
+  col += vec3(1.0)*uHi*glow*0.25 + vec3(0.75, 0.92, 1.0)*rim*uLit*1.2;
   float edge = smoothstep(0.0, 0.04, vUv.x)*smoothstep(1.0, 0.96, vUv.x)*smoothstep(0.0, 0.04, vUv.y)*smoothstep(1.0, 0.96, vUv.y);
   gl_FragColor = vec4(col*edge*uOp, 1.0);
 }`;
@@ -226,17 +239,17 @@ export function storySkit(Base) {
       this.windows = {};
       for (const c of STORY.cast) {
         const [x0, y0, x1, y1] = c.room; const w = (x1 - x0) * 0.62, h = (y1 - y0) * 0.64;
-        const u = { ...U, tIcon: { value: iconTexture(ICONS[c.icon]) }, uLit: { value: 0 }, uHi: { value: 0 }, uOp: { value: 1 } };
+        const u = { ...U, tIcon: { value: iconTexture(ICONS[c.icon]) }, tOld: { value: iconTexture(ICONS[c.oldIcon]) }, uLit: { value: 0 }, uHi: { value: 0 }, uOp: { value: 1 }, uMorph: { value: 0 } };
         const m = new THREE.Mesh(new THREE.PlaneGeometry(h * 1.0 * (w / h > 1.6 ? 1 : 1), h), new THREE.ShaderMaterial({ uniforms: u, vertexShader: WIN_VS, fragmentShader: WIN_FS,
-          transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+          transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
         m.scale.set(w / h, 1, 1);
         m.position.set((x0 + x1) / 2, (y0 + y1) / 2 + 0.05, -0.02); m.renderOrder = 1; g.add(m);
         // the icon is square: keep it square inside a wide window by cropping the uv
         const ar = w / h; if (ar > 1) { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + (uv.getX(i) - 0.5) * ar); uv.needsUpdate = true;
-          u.tIcon.value.wrapS = THREE.ClampToEdgeWrapping; }
+          u.tIcon.value.wrapS = THREE.ClampToEdgeWrapping; u.tOld.value.wrapS = THREE.ClampToEdgeWrapping; }
         const hu = { ...U, uLit: u.uLit, uHi: u.uHi, uOp: u.uOp };
         const halo = new THREE.Mesh(new THREE.PlaneGeometry(w * 2.4, h * 2.6), new THREE.ShaderMaterial({ uniforms: hu, vertexShader: WIN_VS, fragmentShader: HALO_FS,
-          transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+          transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
         halo.position.copy(m.position); halo.position.z = -0.05; halo.renderOrder = 0; g.add(halo);
         this.windows[c.id] = u;
       }
@@ -248,8 +261,24 @@ export function storySkit(Base) {
       }
       this.frameU = { ...U, uDraw: { value: 0 }, uOp: { value: 0 } };
       const fr = new THREE.Mesh(lineGeometry(frames, 0.045), new THREE.ShaderMaterial({ uniforms: this.frameU, vertexShader: LINE_VS, fragmentShader: LINE_FS,
-        transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+        transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
       fr.position.z = 0.01; fr.renderOrder = 3; g.add(fr);
+
+      // what the house gains in the present, drawn on as it turns: solar panels on the roof, a glass balcony upstairs
+      const add = [];
+      const rp = (u, o) => [4.5 * u + 0.406 * o, 4.2 - 2 * u + 0.914 * o];        // a point on the right roof slope, o out from it
+      for (const [u0, u1] of [[0.12, 0.3], [0.33, 0.51], [0.54, 0.72]]) {
+        const a = rp(u0, 0.12), b = rp(u1, 0.12), c2 = rp(u1, 0.5), d = rp(u0, 0.5), mA = rp((u0 + u1) / 2, 0.12), mB = rp((u0 + u1) / 2, 0.5);
+        add.push([F(...a), F(...b), 1], [F(...b), F(...c2), 1], [F(...c2), F(...d), 1], [F(...d), F(...a), 1], [F(...mA), F(...mB), 0.6], [F(...rp(u0, 0.31)), F(...rp(u1, 0.31)), 0.6]);
+      }
+      const Z = 0.9, bx0 = -4.2, bx1 = -0.4;
+      add.push([[bx0, 0, Z], [bx1, 0, Z], 1], [[bx0, 0.95, Z], [bx1, 0.95, Z], 1]);
+      for (let x = bx0; x <= bx1 + 1e-6; x += (bx1 - bx0) / 5) add.push([[x, 0, Z], [x, 0.95, Z], 0.55]);
+      add.push([[bx0, 0, 0], [bx0, 0, Z], 0.7], [[bx1, 0, 0], [bx1, 0, Z], 0.7], [[bx0, 0.95, 0], [bx0, 0.95, Z], 0.7], [[bx1, 0.95, 0], [bx1, 0.95, Z], 0.7]);
+      this.addU = { ...U, uDraw: { value: 0 }, uOp: { value: 0 } };
+      const addM = new THREE.Mesh(lineGeometry(add, 0.06), new THREE.ShaderMaterial({ uniforms: this.addU, vertexShader: LINE_VS, fragmentShader: LINE_FS,
+        transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      addM.renderOrder = 3; g.add(addM);
 
       // the courtyard floor, lit by the windows
       this.floorU = { ...U, uOp: { value: 0 }, uPoolLo: { value: new THREE.Vector3() }, uPoolHi: { value: new THREE.Vector2() } };
@@ -261,7 +290,7 @@ export function storySkit(Base) {
       this.burstU = { ...U, uOp: { value: 0 } };
       const burst = new THREE.Mesh(new THREE.PlaneGeometry(30, 18), new THREE.ShaderMaterial({ uniforms: this.burstU, vertexShader: WIN_VS, fragmentShader: BURST_FS,
         transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
-      burst.position.set(0, 3.0, -3.5); burst.renderOrder = -3; g.add(burst);
+      burst.position.set(0, 2.85, -8.5); burst.renderOrder = -3; this.scene.add(burst);     // stays put while the house turns
     }
 
     buildMotes() {
@@ -276,127 +305,170 @@ export function storySkit(Base) {
     buildDom() {
       const el = document.createElement('div'); el.className = 's1';
       el.innerHTML = `
+        <div class="s1-grain"></div>
         <div class="s1-head"><span class="s1-k">${STORY.kicker}</span><span class="s1-t">${STORY.hero}</span></div>
         <div class="s1-flip">
           <div class="s1-old"><span class="s1-lab">${STORY.oldLabel}</span><span class="s1-lw"><span class="s1-line"></span><i class="s1-strike"></i></span></div>
-          <div class="s1-new"><span class="s1-lab">${STORY.newLabel}</span><span class="s1-line"></span></div>
+          <div class="s1-new"><span class="s1-lab">${STORY.newLabel}</span><span class="s1-was"></span><span class="s1-line"></span></div>
         </div>
         <div class="s1-final"><span class="s1-f1">${STORY.finale[0]}</span><span class="s1-f2">${STORY.finale[1]}</span></div>
         <div class="s1-cast">${STORY.cast.map((c) => `
-          <div class="s1-card" data-id="${c.id}"><span class="s1-ic">${svg(ICONS[c.icon])}</span>
-            <span class="s1-txt"><b>${c.name}</b><em>${c.role}</em></span></div>`).join('')}</div>`;
+          <div class="s1-card past" data-id="${c.id}"><span class="s1-ic">${svg(ICONS[c.oldIcon])}</span>
+            <span class="s1-txt"><b>${c.name}</b><em>${c.oldRole}</em></span></div>`).join('')}</div>`;
       this.el.appendChild(el); this.dom = el;
       this.$ = (s) => el.querySelector(s);
       this.cards = Object.fromEntries([...el.querySelectorAll('.s1-card')].map((n) => [n.dataset.id, n]));
-      this.flipIdx = -1;
+      this.flipIdx = -1; this.flipKey = '';
       this.domFade = 1;
+      this.cardsNow = false;
+    }
+
+    // the cast cards: the past's roles and objects, or the present's
+    setCards(now) {
+      if (now === this.cardsNow) return;
+      this.cardsNow = now;
+      for (const c of STORY.cast) {
+        const n = this.cards[c.id];
+        n.querySelector('.s1-ic').innerHTML = svg(ICONS[now ? c.icon : c.oldIcon]);
+        n.querySelector('em').textContent = now ? c.role : c.oldRole;
+        n.classList.toggle('past', !now); n.classList.toggle('now', now);
+      }
     }
 
     enter(from) {
       super.enter(from);
-      this.stepT = 0; this.flipIdx = -1; this.domFade = 1; this.lastBeat = -1;
-      this.U.uSeam.value = -1;
+      this.stepT = 0; this.flipIdx = -1; this.flipKey = ''; this.domFade = 1; this.lastBeat = -1; this.oldA = 0; this.oldAtClick = 0;
+      this.U.uSeam.value = -1; this.spin = 0;
+      this.setCards(false);
     }
 
     setStep(i, instant = false) {
       this.step = i;
-      if (instant) { this.endSeam(); this.t0 = this.time - 10; this.stepT = this.time - 10; this.sweepT = i >= 3 ? this.time - 10 : Infinity; return; }
+      if (instant) { this.endSeam(); this.t0 = this.time - 10; this.stepT = this.time - 10; this.sweepT = i >= 2 ? this.time - 10 : Infinity; this.oldAtClick = 0; return; }
       this.stepT = this.time; this.lastBeat = -1;
-      if (i >= 3) { this.sweepT = this.time; if (this.sound) { this.cine.riser(0, 0.9); this.cine.impact(0.95, 1); this.cine.shimmer(1.0, 196, 4, 0.05); } }
-      else if (this.sound) { this.cine.whoosh(0, 0.8, -0.4, 0.4, 0.3); if (i === 1) this.cine.shimmer(0.3, 196, 3, 0.04); }
+      if (i === 2) {
+        this.oldAtClick = this.oldA || 0;      // the old line on screen (if any) is struck out as the light comes
+        // the transformation: a rising swell, the light passes, the house turns and the present lands
+        this.sweepT = this.time + 0.45;
+        if (this.sound) { this.cine.riser(0, 1.3); this.cine.whoosh(0.5, 1.6, 0.6, -0.6, 0.45); this.cine.impact(1.35, 1); this.cine.shimmer(1.45, 196, 5, 0.06); }
+      } else if (i >= 3) {
+        if (this.sound) { this.cine.impact(0.85, 0.7); this.cine.shimmer(0.9, 196, 4, 0.05); }
+      } else if (this.sound) { this.cine.whoosh(0, 0.8, -0.4, 0.4, 0.3); if (i === 1) this.cine.shimmer(0.3, 130, 3, 0.04); }
     }
     hurry() {
       if (this.step === 0) return super.hurry();
       if (this.step === 1 && this.time - this.stepT < 1.4) { this.stepT = this.time - 3; return true; }
+      if (this.step === 2 && this.time - this.stepT < TURN) { this.stepT = this.time - TURN; this.sweepT = this.time - 2; return true; }
       return false;
     }
 
     update(t, dt) {
       super.update(t, dt);
       const U = this.U, et = t - this.t0, st = t - this.stepT, step = this.step;
-      const sw = this.sweepT < Infinity ? ease.glide(invLerp(0, 1.1, t - this.sweepT)) : 0;
-      // where the seam sits: it opens at the centre, rests at the right edge while the title and the family are up
-      // (so every word reads whole), comes back to the middle for old | new, and sweeps off left at the finale.
+      // past | present. Title and past: the whole screen is the past (the seam waits off the right edge).
+      // The click into step 2 sends the light across, right to left, and the present stays to the end.
       const open = smoother(invLerp(0.15, 0.9, et));
-      let seam = 0.5;
-      if (step <= 1) seam = lerp(0.5, 1.06, ease.glide(invLerp(0.35, 1.25, et)));      // fully off the right edge, so no line shows there
-      else if (step === 2) seam = lerp(1.06, 0.5, ease.glide(invLerp(0, 0.9, st))) + Math.sin(t * 0.35) * 0.01;
-      else seam = lerp(0.5, -0.01, sw);
+      const turn = step === 2 ? ease.glide(invLerp(0.45, 2.45, st)) : step >= 3 ? 1 : 0;      // 0 past .. 1 present
+      let seam;
+      if (step <= 1) seam = lerp(0.5, 1.06, ease.glide(invLerp(0.35, 1.25, et)));
+      else seam = lerp(1.06, -0.06, turn);
       U.uSeam.value = open < 0.01 ? -1 : seam;
-      // the past background goes down to a dark print so the house and the words carry the light
-      this.bgU.uOn.value *= lerp(1, 0.4, smooth(invLerp(1.0, 3.0, et)));
+      // the past is a dark print with lamplight; the present gets the show's bright future background back
+      this.bgU.uOn.value *= lerp(lerp(1, 0.4, smooth(invLerp(1.0, 3.0, et))), 0.85, turn);
 
       // the WebGL title: big in step 0, gone once the house takes the screen (the header keeps the name)
-      const titleOut = step >= 1 ? smooth(invLerp(0, 0.7, st)) : 0;
+      const titleOut = step === 1 ? smooth(invLerp(0, 0.7, st)) : step >= 2 ? 1 : 0;
       for (const h of [this.hero, this.sub]) {
         h.u.uOp.value *= 1 - titleOut;
         h.m.position.y = h.y + titleOut * 1.2;
       }
-      // the house: draws itself behind the title, then comes forward and lights up
+      // the house: draws itself behind the title, sits right of the old lines in the past, turns once as the light
+      // passes and lands left of the new lines in the present, then centre for the finale
       const draw = ease.silk(invLerp(0.9, 3.4, et));
       this.houseU.uDraw.value = draw * 1.001;
       this.frameU.uDraw.value = ease.silk(invLerp(2.6, 3.8, et)) * 1.001;
-      const houseOp = step === 0 ? 0.24 : step === 1 ? lerp(0.24, 1, smooth(invLerp(0, 1, st))) : step === 2 ? lerp(1, 0.38, smooth(invLerp(0, 0.8, st))) : lerp(0.38, 1, smooth(invLerp(0, 1.2, st)));
+      const flash = step === 2 ? Math.sin(Math.PI * clamp(invLerp(0.9, 2.1, st))) : 0;
+      const houseOp = step === 0 ? 0.24 : step === 1 ? lerp(0.24, 0.85, smooth(invLerp(0, 1, st))) : step === 2 ? lerp(0.85, 0.7, turn) + flash * 0.3 : lerp(0.7, 1, smooth(invLerp(0, 1.2, st)));
       this.houseU.uOp.value = houseOp; this.frameU.uOp.value = houseOp;
-      const hz = step === 0 ? -6.5 : step === 2 ? -7 : -5;
+      const hx = step === 1 ? 2.7 : step === 2 ? lerp(2.7, -2.7, turn) : 0;
+      const hz = step === 0 ? -6.5 : step === 1 ? -7 : step === 2 ? -7 - flash * 0.6 : -5;
+      this.house.position.x = step === 2 ? hx : damp(this.house.position.x, hx, 2.2, dt);
       this.house.position.z = damp(this.house.position.z, hz, 2.2, dt);
-      this.house.rotation.y = Math.sin(t * 0.15) * 0.08;
+      this.spin = step === 2 ? ease.silk(invLerp(0.5, 2.6, st)) * Math.PI * 2 : step >= 3 ? Math.PI * 2 : 0;
+      this.house.rotation.y = this.spin + Math.sin(t * 0.15) * 0.08;
       this.house.position.y = damp(this.house.position.y, step === 0 ? -0.6 : 0.15, 2.2, dt);
-      this.moteU.uOp.value = smooth(invLerp(0.6, 2.5, et)) * (step >= 1 ? 1 : 0.6);
+      // what the present adds draws on as the house comes round
+      this.addU.uDraw.value = step === 2 ? ease.silk(invLerp(1.5, 3.0, st)) * 1.001 : step >= 3 ? 1.001 : 0;
+      this.addU.uOp.value = houseOp;
+      this.moteU.uOp.value = smooth(invLerp(0.6, 2.5, et)) * (step >= 1 ? 1 : 0.6) * (1 + flash * 1.5);
       this.moteU.uPx.value = this.ctx.size.h * (this.ctx.show.pixelRatio || 1) / 1080;
 
-      // the flip cycle (step 2): which line, and how far into it
-      const fi = step === 2 ? Math.floor(Math.max(0, st - 0.6) / FLIP) % STORY.flips.length : -1;
-      const ft = step === 2 ? (Math.max(0, st - 0.6) % FLIP) : 0;
+      // the lines. Past (step 1): the old thinking, one line at a time. Step 2: the line on screen is struck out as the
+      // light comes, then (once the present has settled) the new thinking, each with the old line it replaces.
+      const past = step === 1, present = step === 2 && st > TURN;
+      const lt = past ? Math.max(0, st - 0.8) : present ? st - TURN : 0;
+      const fi = past || present ? Math.floor(lt / FLIP) % STORY.flips.length : -1;
+      const ft = past || present ? lt % FLIP : 0;
       const flip = fi >= 0 ? STORY.flips[fi] : null;
-      if (fi !== this.flipIdx) {
-        this.flipIdx = fi;
-        if (flip) { this.$('.s1-old .s1-line').textContent = flip.old; this.$('.s1-new .s1-line').textContent = flip.now; }
+      const key = (present ? 'n' : 'o') + fi;
+      if (key !== this.flipKey && flip) {
+        this.flipKey = key; this.flipIdx = fi;
+        if (past) this.$('.s1-old .s1-line').textContent = flip.old;
+        else { this.$('.s1-new .s1-line').textContent = flip.now; this.$('.s1-was').textContent = flip.old; }
       }
-      const strike = flip ? ease.silk(invLerp(1.2, 1.7, ft)) : 0;
-      const rewrite = flip ? ease.silk(invLerp(1.65, 2.3, ft)) : 0;
-      const flipOut = flip ? smooth(invLerp(FLIP - 0.45, FLIP, ft)) : 1;
-      const flipIn = flip ? smooth(invLerp(0, 0.5, ft)) : 0;
       if (flip && this.sound) {
-        const beat = Math.floor(Math.max(0, st - 0.6) / FLIP);
-        if (beat !== this.lastBeat && ft > 1.65) { this.lastBeat = beat; this.cine.tick(0, 2200, 0.05); this.cine.impact(0, 0.25); }
+        const beat = (present ? 100 : 0) + Math.floor(lt / FLIP);
+        if (beat !== this.lastBeat && ft > (present ? 0.4 : 0.3)) { this.lastBeat = beat; present ? this.cine.tick(0, 2200, 0.05) : this.cine.tick(0, 900, 0.04); }
       }
+      const fIn = flip ? smooth(invLerp(0, 0.6, ft)) : 0, fOut = flip ? smooth(invLerp(FLIP - 0.5, FLIP, ft)) : 1;
 
-      // windows: dark until the family arrives, each one lights with its card; in step 2 the room of the line on screen flares
+      // windows: dark until the family arrives, lamplit in the past, the old objects turn into new ones as the light
+      // passes; the room of the line on screen glows
+      const morph = step === 2 ? ease.silk(invLerp(0.9, 2.1, st)) : step >= 3 ? 1 : 0;
       STORY.cast.forEach((c, i) => {
         const w = this.windows[c.id];
         const lit = step === 0 ? 0 : step === 1 ? smooth(invLerp(0.5 + i * 0.32, 0.9 + i * 0.32, st)) : 1;
-        const hi = step === 2 && flip && flip.who === c.id ? rewrite * (1 - flipOut) : step >= 3 ? 0.06 + 0.04 * Math.sin(t * 1.6 + i) : 0;
-        w.uLit.value = damp(w.uLit.value, lit * (step === 2 ? 0.75 : 1), 8, dt);
+        const on = flip && flip.who === c.id ? fIn * (1 - fOut) : 0;
+        const hi = step >= 3 ? 0.06 + 0.04 * Math.sin(t * 1.6 + i) : on * (present ? 0.9 : 0.5) + flash * 0.5;
+        w.uLit.value = damp(w.uLit.value, lit * (step === 1 ? 0.8 : 1), 8, dt);
         w.uHi.value = damp(w.uHi.value, hi, 6, dt);
+        w.uMorph.value = morph;
       });
-
-      // the floor glows under the lit rooms; the dawn rises behind the roof
-      const L = (id) => this.windows[id].uLit.value * (1 + this.windows[id].uHi.value * 1.5);
+      // the floor glows under the lit rooms; light from behind the roof flares as the light passes, and is a soft dawn at the end
+      const L = (id) => this.windows[id].uLit.value * (1 + this.windows[id].uHi.value * 0.5) * lerp(1, 0.6, turn);
       this.floorU.uPoolLo.value.set(L('papa'), L('mummy'), L('dadaji'));
       this.floorU.uPoolHi.value.set(L('rahul'), L('priya'));
-      this.floorU.uOp.value = smooth(invLerp(2.0, 3.6, et)) * (step === 0 ? 0.4 : step === 2 ? 0.55 : 1);
-      const burstT = step === 0 ? 0 : step === 1 ? 0.18 * smooth(invLerp(1.5, 3.5, st)) : step === 2 ? 0.05 : 0.12 + 0.18 * ease.silk(invLerp(0.6, 2.4, st));
-      this.burstU.uOp.value = damp(this.burstU.uOp.value, burstT, 2.5, dt);
+      this.floorU.uOp.value = smooth(invLerp(2.0, 3.6, et)) * (step === 0 ? 0.4 : 0.8);
+      const burstT = step <= 1 ? 0 : step === 2 ? flash * 0.4 + 0.06 * turn : 0.12 + 0.18 * ease.silk(invLerp(0.6, 2.4, st));
+      this.burstU.uOp.value = step === 2 ? burstT : damp(this.burstU.uOp.value, burstT, 2.5, dt);
 
       // DOM
-      const D = this.dom.style, fade = this.domFade;
+      const fade = this.domFade;
       const vis = (sel, a, y = 0, s = 1) => { const n = this.$(sel); n.style.opacity = (a * fade).toFixed(3); n.style.transform = `translate3d(0, ${y.toFixed(2)}vh, 0) scale(${s.toFixed(3)})`; };
-      vis('.s1-head', step >= 1 ? smooth(invLerp(0.3, 1.0, st)) * (step === 3 ? 1 - smooth(invLerp(0, 0.6, st)) * 0.4 : 1) : 0, step >= 1 ? (1 - ease.silk(invLerp(0.3, 1.1, st))) * -2 : -2);
-      // cards: rise in one by one in step 1, stay; the one in the current line lifts
+      // the old print's grain and vignette, gone with the past
+      this.$('.s1-grain').style.opacity = ((1 - turn) * smooth(invLerp(0.2, 1.2, et)) * fade).toFixed(3);
+      vis('.s1-head', step >= 1 ? smooth(invLerp(0.3, 1.0, step === 1 ? st : 9)) * (step === 3 ? 1 - smooth(invLerp(0, 0.6, st)) * 0.4 : 1) : 0, 0);
+      this.$('.s1-head').classList.toggle('now', turn > 0.5);
+      // cards: rise in one by one in the past, stay; they turn over to the present as the light passes them
+      this.setCards(step >= 3 || (step === 2 && st > 1.5));
       STORY.cast.forEach((c, i) => {
         const n = this.cards[c.id];
         const k = step === 0 ? 0 : step === 1 ? ease.silk(invLerp(0.45 + i * 0.32, 1.25 + i * 0.32, st)) : 1;
-        const on = step === 2 && flip && flip.who === c.id ? rewrite * (1 - flipOut) : step >= 3 ? 1 : 0;
-        n.style.opacity = (k * fade * (step === 2 ? 0.55 + 0.45 * on : 1)).toFixed(3);
-        n.style.transform = `translate3d(0, ${((1 - k) * 6 - on * 1.6).toFixed(2)}vh, 0)`;
+        const on = flip && flip.who === c.id ? fIn * (1 - fOut) : step >= 3 ? 1 : 0;
+        const flipK = step === 2 ? Math.sin(Math.PI * clamp(invLerp(1.15 + (4 - i) * 0.06, 1.85 + (4 - i) * 0.06, st))) : 0;   // a quick turn, right to left with the light
+        n.style.opacity = (k * fade * ((past || present) ? 0.6 + 0.4 * on : 1)).toFixed(3);
+        n.style.transform = `translate3d(0, ${((1 - k) * 6 - on * 1.6).toFixed(2)}vh, 0) rotateX(${(flipK * 90).toFixed(1)}deg)`;
         n.classList.toggle('on', on > 0.5);
       });
-      const fl = step === 2 ? flipIn * (1 - flipOut) * smooth(invLerp(0.4, 0.9, st)) : 0;
-      vis('.s1-old', fl, (1 - flipIn) * 2);
-      this.$('.s1-strike').style.transform = `scaleX(${strike.toFixed(3)})`;
+      // the old line (past) and its strike as the light comes
+      const strike = step === 2 ? ease.silk(invLerp(0.05, 0.5, st)) : 0;
+      const oldA = past ? fIn * (1 - fOut) * smooth(invLerp(0.6, 1.1, st)) : step === 2 ? (this.oldAtClick || 0) * (1 - smooth(invLerp(0.6, 1.0, st))) : 0;
+      if (past) this.oldA = oldA;
+      vis('.s1-old', oldA, past ? (1 - fIn) * 2 : 0);
+      this.$('.s1-old .s1-line').style.setProperty('--k', `${(strike * 100).toFixed(1)}%`);      // struck through line by line
       this.$('.s1-old .s1-line').style.opacity = (1 - strike * 0.45).toFixed(3);
-      vis('.s1-new', fl * rewrite, (1 - rewrite) * 2.5, 0.96 + 0.04 * rewrite);
+      const newA = present ? fIn * (1 - fOut) : 0;
+      vis('.s1-new', newA, (1 - fIn) * 2.5, 0.96 + 0.04 * fIn);
       const fin = step >= 3 ? ease.silk(invLerp(0.9, 2.0, st)) : 0;
       vis('.s1-final', fin, (1 - fin) * 3, 0.94 + 0.06 * fin);
     }

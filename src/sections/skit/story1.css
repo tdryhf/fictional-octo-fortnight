@@ -39,3 +39,26 @@
 .s1-txt em { font: 500 min(3.2vh, 1.8vw) var(--sans); font-style: normal; white-space: nowrap; letter-spacing: -.01em; color: #f3e6cc; line-height: 1.15; }
 .s1-card.on { border-color: #9fd8ffcc; background: linear-gradient(180deg, #102030e6, #081018ee); box-shadow: 0 0 3vh #5fd6ff55, 0 1vh 3vh #000a; }
 .s1-card.on .s1-ic { color: var(--future); }
+
+/* the past: an old print's grain and vignette over everything (faded out as the light passes) */
+.s1-grain { inset: 0; opacity: 0; mix-blend-mode: multiply;
+  background:
+    radial-gradient(ellipse 75% 70% at 50% 48%, #0000 55%, #1a0e05b3 100%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .55  0 0 0 0 .42  0 0 0 0 .28  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation: s1-grain .5s steps(4) infinite; }
+@keyframes s1-grain { 0% { background-position: 0 0, 0 0; } 25% { background-position: 0 0, -60px 40px; } 50% { background-position: 0 0, 50px -70px; } 75% { background-position: 0 0, -30px -20px; } }
+.s1-head.now .s1-k { color: var(--future); }
+.s1-old .s1-line { font-style: italic; }
+.s1-was { display: block; font: italic 700 min(3.4vh, 1.9vw) var(--serif); color: #c9b48f; text-decoration: line-through; text-decoration-color: #e0603f;
+  text-decoration-thickness: .35vh; opacity: .85; }
+.s1-cast { perspective: 80vh; }
+.s1-card.past { background: linear-gradient(180deg, #2a1d10e0, #160f08ea); border-color: #c79f6355; }
+.s1-card.past .s1-txt b { color: #f6e3c0; }
+.s1-card.past .s1-txt em { color: #e3cfa9; font-style: italic; }
+.s1-card.now { background: linear-gradient(180deg, #0d1a26e0, #070d14ee); border-color: #9fd8ff44; }
+.s1-card.now .s1-ic { color: var(--future); }
+.s1-card.now .s1-txt b { color: #f4fbff; }
+.s1-card.now .s1-txt em { color: #d6ecfa; }
+.s1-strike { display: none; }
+.s1-old .s1-line { display: inline; --k: 0%; background: linear-gradient(90deg, #b8432f, #e0603f) no-repeat 0 58% / var(--k) .8vh;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
