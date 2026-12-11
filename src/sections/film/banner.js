@@ -12,7 +12,8 @@ export const CUE = {
   drop: [53.05, 53.6],     // rods (rolled) drop in at the centre
   open: [53.55, 54.95],    // they roll apart, opening the cloth
   sheen: [54.45, 55.6],    // a gold glint crosses the letters as the cloth settles
-  lift: [56.3, 56.95],     // hauled up and away before the holi cloud
+  close: [55.85, 56.5],   // rolls back up onto the rods, fully opaque (never see-through over the film's sign)
+  lift: [56.4, 56.95],     // then hauled up out of frame before the holi cloud
 };
 
 const TEX_W = 2400, TEX_H = 640;
@@ -52,11 +53,11 @@ function drawCloth() {
   // side ornaments: a short rule ending in a diamond, either side of the kicker line
   const mid = TEX_W / 2;
   // the name
-  const size = 288;
+  const size = 262;
   g.font = `900 ${size}px "Playfair Display", Georgia, serif`;
   if ('letterSpacing' in g) g.letterSpacing = '14px';
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  const base = 382;
+  const base = 352;
   g.save();
   g.shadowColor = 'rgba(0,0,0,.65)'; g.shadowBlur = 26; g.shadowOffsetY = 12;
   g.fillStyle = '#4a2f0c'; g.fillText('CLASS 8-I', mid, base + 5);   // embossed underside
@@ -64,16 +65,16 @@ function drawCloth() {
   g.fillStyle = gold(base - size * 0.78, base + 8); g.fillText('CLASS 8-I', mid, base);
   g.lineWidth = 2; g.strokeStyle = 'rgba(255,244,210,.55)'; g.strokeText('CLASS 8-I', mid, base);
   // kicker
-  g.font = '700 44px "Space Mono", "Courier New", monospace';
-  if ('letterSpacing' in g) g.letterSpacing = '16px';
+  g.font = '700 66px "Space Mono", "Courier New", monospace';
+  if ('letterSpacing' in g) g.letterSpacing = '14px';
   g.fillStyle = '#ecd9a6';
-  const kick = 'BREAKING STEREOTYPES', ky = 508;
+  const kick = 'BREAKING STEREOTYPES', ky = 530;
   g.fillText(kick, mid + 8, ky);
   const kw = g.measureText(kick).width / 2 + 40;
   g.fillStyle = gold(ky - 30, ky);
   for (const s of [-1, 1]) {
-    g.fillRect(mid + s * kw - (s > 0 ? 0 : 150), ky - 16, 150, 3);
-    g.save(); g.translate(mid + s * (kw + 158), ky - 14.5); g.rotate(Math.PI / 4); g.fillRect(-7, -7, 14, 14); g.restore();
+    g.fillRect(mid + s * kw - (s > 0 ? 0 : 120), ky - 24, 120, 4);
+    g.save(); g.translate(mid + s * (kw + 128), ky - 22); g.rotate(Math.PI / 4); g.fillRect(-7, -7, 14, 14); g.restore();
   }
   if ('letterSpacing' in g) g.letterSpacing = '0px';
   const tex = new THREE.CanvasTexture(c);
@@ -238,7 +239,7 @@ export class Banner {
   async load() {
     try {
       await Promise.race([
-        Promise.all(['900 288px "Playfair Display"', '700 44px "Space Mono"'].map((f) => document.fonts.load(f))),
+        Promise.all(['900 262px "Playfair Display"', '700 66px "Space Mono"'].map((f) => document.fonts.load(f))),
         new Promise((r) => setTimeout(r, 3000)),
       ]);
     } catch (e) { /* draw with whatever font is there */ }
@@ -274,7 +275,7 @@ export class Banner {
     const lift = ease.expoIn(invLerp(C.lift[0], C.lift[1], ft));
     const y = this.y0 + (1 - d) * 1.35 + lift * 1.5;
     // open: the rods roll apart from the middle
-    const o = ease.glide(invLerp(C.open[0], C.open[1], ft));
+    const o = ease.glide(invLerp(C.open[0], C.open[1], ft)) * (1 - ease.glide(invLerp(C.close[0], C.close[1], ft)));
     const half = W / 2;
     const wound0 = half - CORE * 2;               // cloth on each rod while closed
     const R = lerp(half - wound0, half, o);        // half-width of open cloth
@@ -285,7 +286,8 @@ export class Banner {
     this.sparkU.uFt.value = ft;
     U.uWave.value = smooth(invLerp(C.open[1] - 0.4, C.open[1] + 0.6, ft));
     U.uSheen.value = lerp(-0.25, 1.25, smooth(invLerp(C.sheen[0], C.sheen[1], ft)));
-    U.uAlpha.value = clamp(fade * smooth(invLerp(C.drop[0], C.drop[0] + 0.15, ft)) * (1 - smooth(invLerp(C.lift[0] + 0.25, C.lift[1], ft))));
+    // fully opaque the whole time it's on screen: it arrives and leaves by moving, never by going see-through
+    U.uAlpha.value = fade >= 0.999 ? 1 : clamp(fade);
     // a slight swing as it lands and as it opens, then still
     const sway = Math.sin((ft - C.drop[1]) * 5.2) * Math.exp(-Math.max(ft - C.drop[1], 0) * 2.2) * 0.02 * d;
     this.group.position.set(0, y, 0.0);
