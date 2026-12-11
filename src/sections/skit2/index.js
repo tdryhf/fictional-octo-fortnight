@@ -1,21 +1,25 @@
-// SKIT 2: "OLD RULES, NEW ROLES" (the skit after the band).
+// SKIT 2: "OLD RULES, NEW ROLES" (the skit after the band). Played in two halves: PAST, then PRESENT.
 //
-// The idea in one picture: a wall of old printed rule cards gets stamped OUTDATED and flipped,
-// one by one, to show the new role on the other side. The title says it too: the split-flap
-// letters of "OLD RULES" clack over to "NEW ROLES" (only one letter of RULES has to change).
+// The idea in one picture: the past is a place, a dim wall papered with old printed notices, and on it
+// six rule cards. On the click each card is stamped OUTDATED, the stamp catches fire, and the old paper
+// burns away outward from it to show the new role underneath. Then the whole papered wall burns away in
+// a ring from the centre, and the present is there behind it. The title changes last: the split-flap
+// letters of "OLD RULES" clack over to "NEW ROLES".
 //
-// Entry (step 0): the band's last frame is one hot star in the centre. It flares, is drawn out
-//   into a line of light across the screen, and the six rule cards are dealt out of that line onto
-//   a slightly curved wall. "SKIT 2" lands above them, then the split-flap tiles drop in reading
-//   OLD RULES. Warm sepia dark, paper dust in the air, a slow light sweeping over the cards.
-// Graphic layers: shafts of light behind the title, out-of-focus lights far back, a soft shadow
-//   under each card, a hairline under the title and printer's crop marks framing the page. All of
-//   them warm (bronze) before the click and turn cool future-blue after it.
-// Step 1 (the click): THE NEW ROLES WIN. The tiles flip in a ripple to NEW ROLES; card by card a red
-//   OUTDATED stamp slams down and the card turns over (flash, lift) to its new role on dark glass with a
-//   thin future-blue hairline; the room moves from sepia to deep blue-violet, the dust lifts faster.
-// Hand-off: leave() pushes in a touch and brightens; the dance shatters that full-colour frame.
+// Step 0 (the PAST half): the band's last frame is one warm point in the centre. It flares, is drawn
+//   out into a line of light, and the six cards are dealt out of that line onto a slightly curved wall
+//   in front of the papered wall. "SKIT 2" lands above them, the split-flap tiles drop in reading
+//   OLD RULES. Warm sepia and bronze, letterpress type, paper dust, a slow light sweeping the cards.
+// Step 1 (the TRANSFORMATION, then the PRESENT half): stamps slam down card by card; each stamp flares
+//   and its card burns out from it with an ember edge and sparks, revealing the new role on dark glass
+//   with a thin future-blue hairline. The papered wall burns away outward, revealing deep blue-violet;
+//   light, bokeh and dust turn cool; the title clacks to NEW ROLES and lands.
+// Graphic layers: shafts of light, out-of-focus lights, a soft shadow under each card, a hairline under
+//   the title and printer's crop marks. Warm before the click, cool future-blue after it.
+// Hand-off: leave() pushes in a touch and brightens; the dance shatters that frame.
 //
+// The burns are stock materials too: an opaque plane with an alphaMap (how late each point burns) and a
+// rising alphaTest, and an additive copy just behind it that only shows along the burning edge.
 // Built only from textured planes, sprites and points with three's stock materials (no custom
 // shaders), so nothing here can fail to compile on the hall's laptop.
 import * as THREE from 'three';
@@ -30,7 +34,10 @@ const CARD_W = 3.2, CARD_H = 1.62;
 const SLOTS = [[-3.45, -0.5], [0, -0.5], [3.45, -0.5], [-3.45, -2.3], [0, -2.3], [3.45, -2.3]];
 const FLIP_ORDER = [0, 3, 1, 4, 2, 5];       // left to right, top then bottom
 const ENTRY_END = 2.0;                        // seconds after t0 when the entry has settled
-const SWEEP_END = 2.4;                        // seconds after the click when every card has turned
+const SWEEP_END = 3.2;                        // seconds after the click when the past has burned away
+const BURN = 1.1;                             // seconds for one card to burn out from its stamp
+const WALL_AT = 1.45, WALL_DUR = 1.6;         // the papered wall burns outward from the centre
+const TITLE_AT = 2.0;                         // the title clacks to NEW ROLES last
 
 /* ------------------------------------------------------------ canvas helpers */
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -241,6 +248,66 @@ function shadowTex() {
   return tex(c);
 }
 
+/** Smooth value noise in [0,1] (a few octaves), seeded. */
+function makeNoise(R) {
+  const G = 64, g = new Float32Array(G * G); for (let i = 0; i < g.length; i++) g[i] = R();
+  const at = (x, y) => g[((y % G + G) % G) * G + ((x % G + G) % G)];
+  const one = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    return lerp(lerp(at(xi, yi), at(xi + 1, yi), u), lerp(at(xi, yi + 1), at(xi + 1, yi + 1), u), v);
+  };
+  return (x, y) => one(x, y) * 0.55 + one(x * 2.3 + 17, y * 2.3 + 5) * 0.3 + one(x * 5.1 + 3, y * 5.1 + 29) * 0.15;
+}
+/** A burn map: how late each point burns (green channel, 0 = first), spreading out from (cx, cy) with a ragged edge.
+ *  Used as an alphaMap with a rising alphaTest, so the paper is eaten away from the ignition point. */
+function burnMap(W, H, cx, cy, aspect, noise, scale) {
+  const c = canvas(W, H), g = c.getContext('2d'), img = g.createImageData(W, H);
+  const far = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => Math.hypot((x - cx) * aspect, y - cy)));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const fx = x / W, fy = y / H, r = Math.hypot((fx - cx) * aspect, fy - cy) / far;
+    const n = noise(fx * scale * aspect, fy * scale);
+    const v = clamp(0.04 + r * 0.8 + (n - 0.5) * 0.3, 0.02, 0.98);
+    const i = (y * W + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(v * 255); img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return tex(c, false);
+}
+/** The PAST as a place: a dim wall papered with old printed notices, lit from the middle. Low contrast, so it
+ *  is a world behind the cards and never competes with them. */
+function wallTex(R) {
+  const W = 2048, H = 1144, c = canvas(W, H), g = c.getContext('2d');
+  const base = g.createRadialGradient(W * 0.5, H * 0.46, 60, W * 0.5, H * 0.5, W * 0.62);
+  base.addColorStop(0, '#4a331c'); base.addColorStop(0.55, '#2a1c0f'); base.addColorStop(1, '#100a05');
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  // old notices pasted edge to edge, each a little tilted, a little lighter or darker
+  const ink = (a) => `rgba(239,229,207,${a})`;
+  const heads = ['NOTICE', 'BY ORDER', 'HOUSEHOLD RULES', 'EST. 1952', 'THE WAY THINGS ARE', 'PUBLIC NOTICE', 'MIND YOUR MANNERS', 'RULES OF CONDUCT'];
+  let hi = 0;
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 7; col++) {
+    const w = 250 + R() * 80, h = 250 + R() * 60;
+    const x = col * (W / 7) + (R() - 0.5) * 60 + 20, y = row * (H / 4) + (R() - 0.5) * 50 + 10;
+    g.save(); g.translate(x + w / 2, y + h / 2); g.rotate((R() - 0.5) * 0.06);
+    g.fillStyle = `rgba(210,180,130,${(0.05 + R() * 0.06).toFixed(3)})`; g.fillRect(-w / 2, -h / 2, w, h);
+    g.strokeStyle = ink(0.07); g.lineWidth = 2; g.strokeRect(-w / 2 + 10, -h / 2 + 10, w - 20, h - 20);
+    g.fillStyle = ink(0.1); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `900 ${26 + Math.round(R() * 14)}px "Playfair Display"`;
+    g.fillText(heads[hi++ % heads.length], 0, -h / 2 + 46);
+    g.fillRect(-w / 2 + 30, -h / 2 + 72, w - 60, 2);
+    // lines of small print, as grey bars
+    g.fillStyle = ink(0.06);
+    for (let ly = -h / 2 + 92; ly < h / 2 - 24; ly += 15) { const lw = (w - 60) * (0.55 + R() * 0.45); g.fillRect(-w / 2 + 30, ly, lw, 5); }
+    g.restore();
+  }
+  // speckle and soft stains
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(20,12,5,${(R() * 0.25).toFixed(3)})`; g.fillRect(R() * W, R() * H, 1 + R() * 3, 1 + R() * 3); }
+  // edges fall off into the dark
+  const vg = g.createRadialGradient(W * 0.5, H * 0.48, W * 0.2, W * 0.5, H * 0.5, W * 0.62);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.75)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  return tex(c);
+}
+
 const basic = (map, extra = {}) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, ...extra });
 
 /* ------------------------------------------------------------ the section */
@@ -276,6 +343,17 @@ export default class Skit2 extends Section {
     this.bgOld.position.z = -14; this.bgNew.position.z = -13.9;
     this.bgOld.renderOrder = -20; this.bgNew.renderOrder = -19;
     this.scene.add(this.bgOld, this.bgNew);
+
+    // THE PAST as a place: a papered wall of old notices. Opaque, with an alphaMap and a rising alphaTest so that on
+    // the click it burns away outward from the centre; an ember band just behind it glows along the burning edge.
+    const noise = makeNoise(R);
+    const wallBurn = burnMap(512, 286, 0.5, 0.52, 1.78, noise, 7);
+    const wallGeo = new THREE.PlaneGeometry(36, 20.1);
+    this.wall = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ map: wallTex(R), alphaMap: wallBurn, alphaTest: 0.001, toneMapped: false }));
+    this.wall.position.set(0, -0.3, -12.5); this.wall.renderOrder = -18;
+    this.wallEmber = new THREE.Mesh(wallGeo, basic(null, { alphaMap: wallBurn, alphaTest: 1.01, blending: THREE.AdditiveBlending, color: new THREE.Color(2.2, 0.9, 0.3) }));
+    this.wallEmber.position.set(0, -0.3, -12.6); this.wallEmber.renderOrder = -17;
+    this.scene.add(this.wall, this.wallEmber);
 
     // paper dust that becomes sparks
     const N = 420, pos = new Float32Array(N * 3); this.dustSeed = new Float32Array(N * 3);
@@ -320,20 +398,49 @@ export default class Skit2 extends Section {
     const flashTex = radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 128);
     this.cards = pairs.map(([oldRule, newRole], i) => {
       const grp = new THREE.Group();
-      const front = new THREE.Mesh(cardGeo, basic(cardFront(oldRule, i + 1, R), { opacity: 0, depthWrite: true }));
+      const frontT = cardFront(oldRule, i + 1, R);
+      const front = new THREE.Mesh(cardGeo, basic(frontT, { opacity: 0, depthWrite: true }));   // for the entry fade
       const back = new THREE.Mesh(cardGeo, basic(cardBack(newRole), { opacity: 0, depthWrite: true }));
-      back.rotation.y = Math.PI;
+      back.position.z = -0.03; back.renderOrder = 1;          // the new role waits beneath the old paper
       const stamp = new THREE.Mesh(stampGeo, basic(stampTex(R), { opacity: 0 }));
       stamp.position.set((R() - 0.5) * 0.4, (R() - 0.5) * 0.2, 0.02); stamp.rotation.z = -0.2 + (R() - 0.5) * 0.18;
+      stamp.renderOrder = 3;
+      // the fire starts at the stamp and eats the paper outward from it
+      const bm = burnMap(256, 130, (stamp.position.x + CARD_W / 2) / CARD_W, 1 - (stamp.position.y + CARD_H / 2) / CARD_H, CARD_W / CARD_H, noise, 3.2);
+      const burn = new THREE.Mesh(cardGeo, new THREE.MeshBasicMaterial({ map: frontT, alphaMap: bm, alphaTest: 1.01, toneMapped: false }));
+      const ember = new THREE.Mesh(cardGeo, basic(null, { alphaMap: bm, alphaTest: 1.01, blending: THREE.AdditiveBlending, color: new THREE.Color(2.4, 1.0, 0.3) }));
+      ember.position.z = -0.015; ember.renderOrder = 2;
       const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: new THREE.Color(1, 0.45, 0.85), transparent: true, opacity: 0,
         depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       flash.renderOrder = 20;
-      grp.add(front, back, stamp);
+      grp.add(front, back, stamp, burn, ember);
       this.scene.add(grp, flash);
       const [x, y] = SLOTS[i];
-      return { grp, front, back, stamp, flash, x, y, z: -Math.abs(x) * 0.14, ry: -x * 0.045,
+      return { grp, front, back, stamp, flash, burn, ember, sx: stamp.position.x, sy: stamp.position.y, x, y, z: -Math.abs(x) * 0.14, ry: -x * 0.045,
         from: { rx: -1.3 + R() * 0.4, ry: (R() - 0.5) * 1.2, rz: (R() - 0.5) * 0.8 }, phase: R() * 6.28, stampRz: stamp.rotation.z };
     });
+
+    // embers: sparks that lift off each card's burning edge
+    {
+      const per = 46, N = this.cards.length * per, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+      this.sparks = [];
+      this.cards.forEach((c, ci) => {
+        const order = FLIP_ORDER.indexOf(ci);
+        for (let k = 0; k < per; k++) {
+          const a = R() * Math.PI * 2, rr = 0.1 + R() * 0.9;
+          const ox = clamp(c.sx + Math.cos(a) * rr * CARD_W * 0.6, -CARD_W / 2, CARD_W / 2);
+          const oy = clamp(c.sy + Math.sin(a) * rr * CARD_H * 0.6, -CARD_H / 2, CARD_H / 2);
+          this.sparks.push({ c, ox, oy, at: 0.3 + order * 0.22 + 0.22 + rr * BURN * 0.85, life: 0.8 + R() * 0.8,
+            vy: 0.5 + R() * 0.9, vx: (R() - 0.5) * 0.5, ph: R() * 6.28 });
+        }
+      });
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      this.sparkPts = new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.075, map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 64),
+        vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, sizeAttenuation: true }));
+      this.sparkPts.frustumCulled = false; this.sparkPts.renderOrder = 12;
+      this.scene.add(this.sparkPts);
+    }
 
     // a slow light sweeping over the wall
     this.sheen = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 6), basic(radial('rgba(255,226,170,1)', 'rgba(255,226,170,0)'), { opacity: 0, blending: THREE.AdditiveBlending }));
@@ -418,8 +525,10 @@ export default class Skit2 extends Section {
       this.sweepT = this.time;
       if (this.sound) {
         this.cine.riser(0, 0.5);
-        for (let k = 0; k < this.tiles.length; k++) if (this.tiles[k]) this.cine.tick(0.05 + k * 0.06, this.tiles[k].changed ? 2200 : 3000, 0.06);
-        FLIP_ORDER.forEach((c, k) => { const d = 0.3 + k * 0.22; this.cine.impact(d, 0.35); this.cine.whoosh(d + 0.28, 0.45, -0.4, 0.4, 0.14); });
+        FLIP_ORDER.forEach((c, k) => { const d = 0.3 + k * 0.22; this.cine.impact(d, 0.35); this.cine.tear(d + 0.24, 0.5, 0.12); });
+        this.cine.whoosh(WALL_AT, WALL_DUR, -0.6, 0.6, 0.3);
+        for (let k = 0; k < this.tiles.length; k++) if (this.tiles[k]) this.cine.tick(TITLE_AT + 0.05 + k * 0.06, this.tiles[k].changed ? 2200 : 3000, 0.06);
+        this.cine.impact(TITLE_AT + 0.6, 0.5);
         this.cine.shimmer(SWEEP_END - 0.2, 174.6, 4, 0.05);
       }
     }
@@ -454,11 +563,19 @@ export default class Skit2 extends Section {
     this.handoff(t);
     const et = t - this.t0;
     const sw = t - this.sweepT;              // < 0 (or -Infinity) before the click
-    const win = clamp(sw / 1.8);             // how far the room has turned to colour
+    const win = clamp((sw - WALL_AT) / WALL_DUR);   // how far the past has burned away
     const winS = smooth(win);
 
     // room
-    this.bgNew.material.opacity = winS;
+    this.bgNew.material.opacity = smooth(invLerp(WALL_AT - 0.5, WALL_AT, sw));   // waits hidden behind the wall
+    {
+      const wk = clamp((sw - WALL_AT) / WALL_DUR), th = wk * 1.06;
+      this.wall.material.alphaTest = Math.max(0.001, th);
+      this.wall.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)) * (1 + 0.25 * smooth(invLerp(-0.6, 0, sw - WALL_AT)) * (1 - wk)));
+      this.wallEmber.material.alphaTest = wk > 0 && wk < 1 ? Math.max(0.001, th - 0.07) : 1.01;
+      this.wallEmber.material.opacity = 1;
+      this.wallEmber.material.color.setRGB(2.2, 0.95, 0.32).multiplyScalar(1 / Math.max(0.18, th) * (1 - smooth(invLerp(0.8, 1, wk))));
+    }
     this.bgOld.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)));
     this.bgNew.material.color.setScalar(1);
 
@@ -478,11 +595,11 @@ export default class Skit2 extends Section {
     // hero: lands with weight, then on the click the new face punches in over the old
     {
       const k = clamp((et - 0.35) / 0.8), land = ease.land(k);
-      const s = lerp(1.5, 1, land) * (1 + Math.sin(clamp((sw - 0.15) / 0.5) * Math.PI) * 0.06);
+      const s = lerp(1.5, 1, land) * (1 + Math.sin(clamp((sw - TITLE_AT - 0.1) / 0.5) * Math.PI) * 0.06);
       this.hero.scale.set(s, s, 1);
       this.hero.position.set(0, 2.5 + Math.sin(t * 0.7) * 0.03, lerp(3, 0, land));
       const on = smooth(k * 2.5);
-      const nw = smooth(invLerp(0.15, 0.55, sw));
+      const nw = smooth(invLerp(TITLE_AT + 0.1, TITLE_AT + 0.5, sw));
       this.heroOld.material.opacity = on * (1 - nw);
       this.heroNew.material.opacity = on * nw;
     }
@@ -491,7 +608,7 @@ export default class Skit2 extends Section {
     this.tiles.forEach((tl, i) => {
       if (!tl) return;
       const kin = clamp((et - 0.95 - i * 0.05) / 0.45);
-      const flip = ease.land(clamp((sw - 0.05 - i * 0.06) / 0.55));
+      const flip = ease.land(clamp((sw - TITLE_AT - 0.05 - i * 0.06) / 0.55));
       tl.grp.rotation.x = -(1 - ease.silk(kin)) * Math.PI * 0.5 - flip * Math.PI;
       tl.grp.position.y = 1.08 + Math.sin(t * 0.7 + 0.4) * 0.03;
       tl.grp.position.z = 0.2 + Math.sin(clamp(flip) * Math.PI) * 0.35;
@@ -499,31 +616,52 @@ export default class Skit2 extends Section {
       tl.front.material.opacity = op; tl.back.material.opacity = op;
     });
 
-    // the cards: dealt out of the line, then stamped and turned over one by one
+    // the cards: dealt out of the line; on the click stamped OUTDATED one by one, and each stamp sets its card alight:
+    // the old paper burns outward from the stamp, with an ember edge, and the new role is underneath
     this.cards.forEach((c, i) => {
       const kin = clamp((et - 0.05 - i * 0.09) / 0.9), land = ease.land(kin), si = ease.silk(kin);
-      const order = FLIP_ORDER.indexOf(i), d = 0.3 + order * 0.22;
+      const order = FLIP_ORDER.indexOf(i), d = 0.3 + order * 0.22, ig = d + 0.22;
       const stampK = clamp((sw - d) / 0.16);
-      const flipK = clamp((sw - d - 0.28) / 0.6), flip = ease.land(flipK);
+      const bk = clamp((sw - ig) / BURN), th = ease.silk(bk) * 1.06;
       const bob = Math.sin(t * 0.8 + c.phase) * 0.035;
-      c.grp.position.set(lerp(0, c.x, si), lerp(0, c.y, land) + bob * si, lerp(2.2, c.z, si) + Math.sin(flipK * Math.PI) * 0.9);
+      const lift = Math.sin(bk * Math.PI) * 0.25 + smooth(bk) * 0.08;
+      c.grp.position.set(lerp(0, c.x, si), lerp(0, c.y, land) + bob * si, lerp(2.2, c.z, si) + lift);
       c.grp.rotation.set(lerp(c.from.rx, 0, land) + Math.sin(t * 0.5 + c.phase) * 0.02,
-        lerp(c.from.ry, c.ry, land) + flip * Math.PI, lerp(c.from.rz, 0, land));
+        lerp(c.from.ry, c.ry, land), lerp(c.from.rz, 0, land));
       const sc = lerp(0.25, 1, si); c.grp.scale.set(sc, sc, 1);
-      const op = smooth(kin * 4);
-      c.front.material.opacity = op; c.back.material.opacity = op;
-      // stamp slams down (big to small), stays on the front as it turns away
+      const op = smooth(kin * 4), lit = sw >= ig;
+      c.front.visible = !lit; c.front.material.opacity = op;
+      c.burn.material.alphaTest = lit ? Math.max(0.001, th) : 1.01;
+      c.back.material.opacity = lit ? 1 : 0;
+      c.ember.material.alphaTest = lit && bk < 1 ? Math.max(0.001, th - 0.06) : 1.01;
+      c.ember.material.color.setRGB(2.4, 1.0, 0.3).multiplyScalar(1 / Math.max(0.15, th) * (1 - smooth(invLerp(0.85, 1, bk))));
+      // stamp slams down (big to small); it is where the fire starts: it flares hot, then goes with the paper
       const sk = ease.land(stampK);
-      c.stamp.material.opacity = stampK > 0 ? Math.min(1, stampK * 3) * op : 0;
+      c.stamp.material.opacity = stampK > 0 ? Math.min(1, stampK * 3) * op * (1 - smooth(invLerp(0.05, 0.3, bk))) : 0;
+      const hot = smooth(invLerp(0, 0.12, bk));
+      c.stamp.material.color.setRGB(1 + hot * 1.2, 1 + hot * 0.4, 1 + hot * 0.1);
       const ss = lerp(2.2, 1, sk); c.stamp.scale.set(ss, ss, 1);
       c.stamp.rotation.z = c.stampRz + (1 - sk) * 0.25;
-      // a flash as the card turns
-      const fk = clamp((sw - d - 0.38) / 0.5);
-      c.flash.position.set(c.grp.position.x, c.grp.position.y, c.grp.position.z + 0.3);
-      const fs = lerp(1.5, 6.5, ease.silk(fk)); c.flash.scale.set(fs, fs * 0.65, 1);
-      c.flash.material.opacity = fk > 0 && fk < 1 ? (1 - fk) * 0.9 : 0;
-      c.flash.material.color.setRGB(1.5, 1.95, 2.4);
+      // a small warm flash as it catches
+      const fk = clamp((sw - ig) / 0.5);
+      c.flash.position.set(c.grp.position.x + c.sx, c.grp.position.y + c.sy, c.grp.position.z + 0.3);
+      const fs = lerp(0.8, 3.2, ease.silk(fk)); c.flash.scale.set(fs, fs * 0.7, 1);
+      c.flash.material.opacity = fk > 0 && fk < 1 ? (1 - fk) * 0.7 : 0;
+      c.flash.material.color.setRGB(2.2, 1.1, 0.45);
     });
+    // sparks off the burning edges
+    {
+      const P = this.sparkPts.geometry.attributes.position, C = this.sparkPts.geometry.attributes.color;
+      this.sparks.forEach((s, k) => {
+        const age = sw - s.at, c = s.c;
+        if (age > 0 && age < s.life) {
+          const f = 1 - age / s.life;
+          P.setXYZ(k, c.grp.position.x + s.ox + s.vx * age + Math.sin(age * 5 + s.ph) * 0.05, c.grp.position.y + s.oy + s.vy * age + 0.25 * age * age, c.grp.position.z + 0.06);
+          C.setXYZ(k, 2.2 * f * f, 0.95 * f * f * f, 0.3 * f * f * f);
+        } else C.setXYZ(k, 0, 0, 0);
+      });
+      P.needsUpdate = true; C.needsUpdate = true;
+    }
 
     // GRAPHIC LAYERS: beams, bokeh, card shadows, hairline, frame. Warm in the past, cool future-blue after the click.
     const warm = smooth(invLerp(0.0, 1.2, et));
