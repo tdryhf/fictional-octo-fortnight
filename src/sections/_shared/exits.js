@@ -127,6 +127,13 @@ void main(){
   vec3 c = texture2D(tPrev, vUv).rgb;
   float b = burnAt(vUv, c), th = uK*1.3 - 0.15;
   float d = b - th;                                              // < 0: already burnt
+  if (uEdge < 0.5) {
+    // soft mode: no hard holes and no outline. The picture sinks smoothly into the dark while the
+    // lit parts of it lift off as warm embers, so nothing reads as a gap in the stage.
+    float keepc = smoothstep(-0.14, 0.06, d);
+    gl_FragColor = vec4(c*keepc, 1.0);
+    return;
+  }
   if (d < 0.0) discard;
   float edge = (1.0 - smoothstep(0.0, 0.022, d)) * uEdge;   // uEdge 0: no glowing burn line, a clean dissolve
   vec3 ember = mix(vec3(1.0, 0.35, 0.05), vec3(1.0, 0.85, 0.45), edge*edge)*1.7;
@@ -135,7 +142,7 @@ void main(){
   gl_FragColor = vec4(mix(c, ember, edge), 1.0);
 }`;
 const EMBER_VS = /* glsl */`
-uniform sampler2D tPrev; uniform float uK, uAspect, uPx, uD; uniform vec2 uSize;
+uniform sampler2D tPrev; uniform float uK, uAspect, uPx, uD, uEdge; uniform vec2 uSize;
 attribute vec4 aRnd;
 varying vec3 vCol; varying float vA;
 ${NOISE}
@@ -160,8 +167,10 @@ void main(){
   float keep = step(0.8, aRnd.x) + step(0.6, lum)*0.6;          // a few embers (and the lights) outlive the rest
   float life = exp(-age*mix(2.2, 0.28, clamp(keep, 0.0, 1.0)));
   vA = step(0.0001, age)*life*(0.35 + 0.65*smoothstep(0.0, 0.08, age));
-  vCol = mix(c*1.6, vec3(1.0, 0.72, 0.32)*2.2, smoothstep(0.0, 0.5, age))*(0.7 + 0.6*aRnd.y);
-  gl_PointSize = uPx*(1.4 + aRnd.w*2.6 + 3.0*smoothstep(0.6, 1.0, lum) + 2.5*step(0.8, aRnd.x))*(1.0 + age*0.5)*(uD/max(0.5, -mv.z));
+  float sm = 1.0 - uEdge;                                        // soft mode: brighter, warmer, larger embers
+  vCol = mix(c*1.6, vec3(1.0, 0.72, 0.32)*2.2, smoothstep(0.0, mix(0.5, 0.12, sm), age))*(0.7 + 0.6*aRnd.y)*(1.0 + 0.15*sm);
+  vA *= mix(1.0, 0.12 + 0.88*smoothstep(0.04, 0.45, lum), sm);     // soft mode: embers come from what was lit
+  gl_PointSize = (1.0 + 0.2*sm)*uPx*(1.4 + aRnd.w*2.6 + 3.0*smoothstep(0.6, 1.0, lum) + 2.5*step(0.8, aRnd.x))*(1.0 + age*0.5)*(uD/max(0.5, -mv.z));
 }`;
 const EMBER_FS = /* glsl */`
 varying vec3 vCol; varying float vA;
@@ -186,7 +195,7 @@ export class Embers {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4));
-    this.pu = { tPrev: this.frame.u.tPrev, uK: this.u.uK, uAspect: this.frame.u.uAspect, uPx: { value: 1 }, uD: { value: this.D }, uSize: { value: new THREE.Vector2(1, 1) } };
+    this.pu = { tPrev: this.frame.u.tPrev, uK: this.u.uK, uAspect: this.frame.u.uAspect, uPx: { value: 1 }, uD: { value: this.D }, uEdge: this.u.uEdge, uSize: { value: new THREE.Vector2(1, 1) } };
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.pu, vertexShader: EMBER_VS, fragmentShader: EMBER_FS,
       transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }));
