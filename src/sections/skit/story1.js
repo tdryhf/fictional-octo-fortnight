@@ -140,14 +140,13 @@ const BURST_FS = /* glsl */`
 ${COMMON}
 uniform float uOp; varying vec2 vUv;
 void main(){
-  float s = side();
   vec2 c = (vUv - vec2(0.5, 0.42))*vec2(2.0, 1.25);
   float r = length(c), a = atan(c.y, c.x);
-  float rays = pow(0.5 + 0.5*sin(a*18.0 + uT*0.05), 6.0)*0.7 + pow(0.5 + 0.5*sin(a*7.0 - uT*0.03 + 1.3), 4.0)*0.5;
-  float fall = exp(-r*2.2);
-  float core = exp(-r*r*9.0);
-  vec3 dawn = mix(vec3(1.0, 0.72, 0.4), mix(vec3(1.0, 0.84, 0.6), vec3(0.62, 0.85, 1.0), 0.45), s);
-  vec3 col = dawn*(rays*fall*0.32 + core*0.35);
+  float shafts = pow(0.5 + 0.5*sin(a*3.0 + uT*0.04), 3.0);           // six soft, wide shafts
+  float fall = exp(-r*2.0);
+  float core = exp(-r*r*7.0);
+  vec3 dawn = vec3(1.0, 0.835, 0.604);                                  // #ffd59a
+  vec3 col = dawn*(shafts*fall*0.22 + core*0.18);
   gl_FragColor = vec4(col*uOp*smoothstep(1.4, 0.6, r), 1.0);
 }`;
 
@@ -320,7 +319,7 @@ export function storySkit(Base) {
       // (so every word reads whole), comes back to the middle for old | new, and sweeps off left at the finale.
       const open = smoother(invLerp(0.15, 0.9, et));
       let seam = 0.5;
-      if (step <= 1) seam = lerp(0.5, 1.06, ease.glide(invLerp(1.2, 2.6, et)));      // fully off the right edge, so no line shows there
+      if (step <= 1) seam = lerp(0.5, 1.06, ease.glide(invLerp(0.35, 1.25, et)));      // fully off the right edge, so no line shows there
       else if (step === 2) seam = lerp(1.06, 0.5, ease.glide(invLerp(0, 0.9, st))) + Math.sin(t * 0.35) * 0.01;
       else seam = lerp(0.5, -0.01, sw);
       U.uSeam.value = open < 0.01 ? -1 : seam;
@@ -367,7 +366,7 @@ export function storySkit(Base) {
       STORY.cast.forEach((c, i) => {
         const w = this.windows[c.id];
         const lit = step === 0 ? 0 : step === 1 ? smooth(invLerp(0.5 + i * 0.32, 0.9 + i * 0.32, st)) : 1;
-        const hi = step === 2 && flip && flip.who === c.id ? rewrite * (1 - flipOut) : step >= 3 ? 0.35 + 0.15 * Math.sin(t * 1.6 + i) : 0;
+        const hi = step === 2 && flip && flip.who === c.id ? rewrite * (1 - flipOut) : step >= 3 ? 0.06 + 0.04 * Math.sin(t * 1.6 + i) : 0;
         w.uLit.value = damp(w.uLit.value, lit * (step === 2 ? 0.75 : 1), 8, dt);
         w.uHi.value = damp(w.uHi.value, hi, 6, dt);
       });
@@ -377,7 +376,7 @@ export function storySkit(Base) {
       this.floorU.uPoolLo.value.set(L('papa'), L('mummy'), L('dadaji'));
       this.floorU.uPoolHi.value.set(L('rahul'), L('priya'));
       this.floorU.uOp.value = smooth(invLerp(2.0, 3.6, et)) * (step === 0 ? 0.4 : step === 2 ? 0.55 : 1);
-      const burstT = step === 0 ? 0 : step === 1 ? 0.2 * smooth(invLerp(1.5, 3.5, st)) : step === 2 ? 0.06 : 0.2 + 0.6 * ease.silk(invLerp(0.6, 2.4, st));
+      const burstT = step === 0 ? 0 : step === 1 ? 0.18 * smooth(invLerp(1.5, 3.5, st)) : step === 2 ? 0.05 : 0.12 + 0.18 * ease.silk(invLerp(0.6, 2.4, st));
       this.burstU.uOp.value = damp(this.burstU.uOp.value, burstT, 2.5, dt);
 
       // DOM
