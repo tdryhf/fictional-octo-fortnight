@@ -1,0 +1,21 @@
+/* Thought of the Day, "The Original" (hall.js). The 3D hall carries the story; the sentence being
+   read sits at the foot of the screen as plain, sharp type on a soft dark scrim. Never bloomed,
+   never glowing: it has to read from the back row of the hall. */
+.hall { position: absolute; inset: 0; pointer-events: none; }
+.hall-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14vh 8vw 7.5vh;
+  background: linear-gradient(to top, rgba(4, 6, 9, .86) 0%, rgba(4, 6, 9, .62) 48%, rgba(4, 6, 9, 0) 100%);
+  opacity: 0; transition: opacity .5s ease-out; }
+.hall-cap.on { opacity: 1; }
+.hall-line { max-width: 64ch; margin: 0 auto; text-align: center; font: 500 4.1vh/1.36 var(--sans); color: #f4f6f8;
+  letter-spacing: .005em; text-wrap: balance; text-shadow: 0 .25vh 1.2vh rgba(0, 0, 0, .75); }
+.hall-line span { display: inline-block; opacity: 0; transform: translateY(1.1vh); filter: blur(.5vh);
+  transition: opacity .5s ease-out, transform .7s var(--silk), filter .5s ease-out; }
+.hall-cap.on .hall-line span { opacity: 1; transform: none; filter: none; }
+.hall-kicker { display: block; margin: 0 auto 1.6vh; text-align: center; font: 700 1.5vh var(--mono); letter-spacing: .42em;
+  text-transform: uppercase; color: #e9b95b; opacity: .9; }
+.hall-credit { position: absolute; left: 0; right: 0; top: 64%; text-align: center; transform: translateY(0);
+  font: 500 2.6vh var(--sans); letter-spacing: .32em; text-transform: uppercase; color: #f1d9a6;
+  text-shadow: 0 .2vh 1vh rgba(0, 0, 0, .9); opacity: 0; transition: opacity .9s ease-out, letter-spacing 1.6s var(--silk); }
+.hall-credit::before { content: ''; display: block; width: 6vh; height: 1px; margin: 0 auto 1.6vh; background: currentColor; opacity: .6; }
+.hall-credit.on { opacity: 1; letter-spacing: .22em; }
+.hall.out .hall-cap, .hall.out .hall-credit { opacity: 0; transition: opacity .35s ease-in; }
