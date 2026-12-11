@@ -43,7 +43,7 @@ export default class Prayer extends Section {
       uAsp: { value: ctx.size.aspect }, uC: { value: new THREE.Vector3(0, -(1 + ALT), 0) },
       uSun: { value: V3() }, uSunS: { value: new THREE.Vector2(0.5, 0.25) }, uSunVis: { value: 0 }, uSunAmt: { value: 0 },
       uDawn: { value: 0 }, uSpread: { value: 0 }, uStars: { value: 1 }, uTime: { value: 0 },
-      tCloud: { value: null }, uCloudOn: { value: 0 }, uHoleR: { value: 0 }, uCloudZoom: { value: 1 }, uBack: { value: 0 }, uPreGlow: { value: 0 },
+      tCloud: { value: null }, uCloudOn: { value: 0 }, uHoleR: { value: 0 }, uCloudZoom: { value: 1 }, uBack: { value: 0 }, uPreGlow: { value: 0 }, uRimK: { value: 1 },
       uGather: { value: 0 }, uGlowC: { value: new THREE.Vector2(0.5, 0.5) }, uGlowR: { value: 0.125 }, uFade: { value: 1 },
     };
     this.mat = new THREE.ShaderMaterial({
@@ -51,7 +51,7 @@ export default class Prayer extends Section {
       fragmentShader: /* glsl */`
         ${NOISE}
         uniform vec3 uRight, uUp, uFwd, uC, uSun; uniform float uTh, uAsp, uSunVis, uSunAmt, uDawn, uSpread, uStars, uTime;
-        uniform vec2 uSunS; uniform sampler2D tCloud; uniform float uCloudOn, uHoleR, uCloudZoom, uBack, uPreGlow;
+        uniform vec2 uSunS; uniform sampler2D tCloud; uniform float uCloudOn, uHoleR, uCloudZoom, uBack, uPreGlow, uRimK;
         uniform float uGather, uGlowR, uFade; uniform vec2 uGlowC;
         varying vec2 vUv;
         const vec3 GOLD = vec3(1., .70, .26), AMBER = vec3(1., .42, .08), HOT = vec3(1., .93, .80), SKYB = vec3(.13, .28, .78);
@@ -127,7 +127,7 @@ export default class Prayer extends Section {
           float r = length(dq);
           float t = uTime;
           // billowing, low-frequency edge (position-based noise: no seams)
-          float edgeN = (fbm(dq * 2.4 + vec2(t * .04, -t * .03)) - .5) * (.18 + .5 * uHoleR)
+          float edgeN = (fbm(dq * 2.4 + vec2(t * .04, -t * .03)) - .5) * (.18 + .5 * min(uHoleR, 1.35))
                       + (vnoise(dq * 9. - t * .2) - .5) * .035;
           float re = r + edgeN;
           float hr = uHoleR - .14;
@@ -140,14 +140,14 @@ export default class Prayer extends Section {
           vec3 cl = texture2D(tCloud, clamp(cuv, .001, .999)).rgb;
           float lum = dot(cl, vec3(.2126, .7152, .0722));
           // light behind: silhouettes darken, edges catch gold, thin wisps glow
-          float rim = exp(-max(re - hr, 0.) / .09) * uBack;
+          float rim = exp(-max(re - hr, 0.) / .09) * uBack * uRimK;
           cl *= mix(1., .42, uBack);
           cl += GOLD * rim * (.5 + 1.8 * (1. - smoothstep(0., .5, lum)));
           cl += mix(AMBER, GOLD, .5) * uPreGlow * exp(-r * 3.2) * (.35 + .65 * (1. - smoothstep(0., .4, lum)));
           // the first light through the opening is warm and bright, not empty space
           behind += mix(AMBER, HOT, exp(-r * 9.)) * exp(-r * 5.) * uBack * (1. - sm(uHoleR * 1.4)) * 1.6;
           float m = smoothstep(hr - .02, hr + .16, re) * uCloudOn;
-          cl += GOLD * (1. - smoothstep(hr, hr + .16, re)) * uBack * .6;
+          cl += GOLD * (1. - smoothstep(hr, hr + .16, re)) * uBack * .6 * uRimK;
           return mix(behind, cl, m);
         }
 
@@ -266,7 +266,7 @@ export default class Prayer extends Section {
     // always open on the film's closing cloud: the real frame if we came from it, else the same still
     U.tCloud.value = from && from.tex ? this.copyCloud(from.tex) : this.fallbackCloud;
     this.seamT = 0;
-    U.uCloudOn.value = 1; U.uHoleR.value = 0; U.uCloudZoom.value = 1; U.uBack.value = 0; U.uPreGlow.value = 0;
+    U.uCloudOn.value = 1; U.uHoleR.value = 0; U.uCloudZoom.value = 1; U.uBack.value = 0; U.uPreGlow.value = 0; U.uRimK.value = 1;
     this.post = { ...this.base, toneMap: 0, vignette: 0, grain: 0.02, bloom: 0 };
     this.sfx.play('rise', { gain: 1 });
     this.chimeNext = SEAM.crest;
@@ -276,10 +276,16 @@ export default class Prayer extends Section {
     const U = this.U, S = SEAM;
     U.uPreGlow.value = smooth(invLerp(S.glow[0], S.glow[1], t)) * (1 - smooth(invLerp(S.part[0] + 0.6, S.part[1], t)));
     U.uBack.value = smooth(invLerp(0.5, 2.0, t));
-    const part = ease.glide(invLerp(S.part[0], S.part[1], t));
-    U.uHoleR.value = part * 1.35;
+    const pl = invLerp(S.part[0], S.part[1], t), part = ease.glide(pl);
+    // the opening has to reach the frame's farthest corner (the top corners, with the sun low), or the last
+    // of the cloud hangs there as two gold-rimmed blobs and then vanishes in one frame
+    const s = U.uSunS.value, far = Math.hypot(Math.max(s.x, 1 - s.x) * U.uAsp.value, Math.max(s.y, 1 - s.y));
+    U.uHoleR.value = part * Math.max(1.35, far + 0.5);
     U.uCloudZoom.value = 1 + 0.9 * part;
-    if (t > S.part[1]) U.uCloudOn.value = 0;
+    // the last of the cloud thins away and its gold edge dims, so nothing is left to pop when it switches off
+    const thin = smooth(invLerp(0.35, 0.92, pl));
+    U.uCloudOn.value = t > S.part[1] ? 0 : 1 - thin;
+    U.uRimK.value = 1 - 0.8 * thin;
     // the grade slides from the film's flat look into the space look while the cloud still covers
     const g = smooth(invLerp(0.4, 2.6, t));
     this.post.toneMap = g; this.post.vignette = this.base.vignette * g; this.post.bloom = this.base.bloom * smooth(invLerp(1.0, 3.0, t));
