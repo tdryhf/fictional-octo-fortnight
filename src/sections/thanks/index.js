@@ -224,7 +224,23 @@ export default class Thanks extends Section {
       bu.uReveal.value = ease.silk(invLerp(4.4, 6.6, e)); bu.uOut.value = Math.max(out, 0); bu.uTime.value = t + 3; bu.uAlpha.value = 1 - this.gather;
       this.by.position.y = this.byY + lift;
     }
+    if (this.title) this.clearBox();
     this.rLine.update(dt); this.rGrat && this.rGrat.update(dt);
+  }
+
+  /** Screen box around "Thank You" and the line under it, so lanterns in front of them keep clear. */
+  clearBox() {
+    const cam = this.camera, U = this.L.uniforms, v = (this._cb ||= new THREE.Vector3());
+    let x0 = 1, y0 = 1, x1 = -1, y1 = -1;
+    for (const m of [this.title, this.by]) {
+      const g = m.geometry.parameters, hw = g.width / 2, hh = g.height / 2;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        v.set(m.position.x + sx * hw * 0.92, m.position.y + sy * hh * 0.8, m.position.z).project(cam);
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+    }
+    U.uBox.value.set(x0, y0, x1, y1);
+    U.uBoxZ.value = -(this.title.position.z - cam.position.z) + 0.5;
   }
 
   async leave() {

@@ -25,7 +25,8 @@ export function lanternPos(A, i, t, out) {
 }
 
 const COMMON = /* glsl */`
-uniform float uTime, uFlip, uGather, uFade, uSize, uPx, uHeroIn;
+uniform float uTime, uFlip, uGather, uFade, uSize, uPx, uHeroIn, uBoxZ;
+uniform vec4 uBox;   // screen box (NDC x0, y0, x1, y1) of the words; lanterns nearer than uBoxZ stay out of it
 attribute vec4 aBase;    // bx, bz, H, yb
 attribute vec4 aMotion;  // speed, phase, size, delay
 attribute vec4 aHero;    // x, y, z, isHero
@@ -66,6 +67,13 @@ void main(){
   }
   vec4 mv = viewMatrix * vec4(wp, 1.0);
   vDist = -mv.z;
+  // the words stay clear: a lantern in front of them fades while it crosses their box
+  if (uFlip > 0.0 && vDist < uBoxZ) {
+    vec4 cp = projectionMatrix * mv; vec2 nd = cp.xy / max(cp.w, 1e-4);
+    float inb = smoothstep(uBox.x - 0.08, uBox.x, nd.x) * smoothstep(uBox.z + 0.08, uBox.z, nd.x)
+              * smoothstep(uBox.y - 0.1, uBox.y, nd.y) * smoothstep(uBox.w + 0.1, uBox.w, nd.y);
+    vA *= 1.0 - 0.92 * inb * (1.0 - uGather);
+  }
   // keep far lanterns at least ~1.6 px, so the far sky is full of points rather than nothing
   float minW = 1.6 * (-mv.z) * 2.0 * 0.364 / (1080.0 * uPx) * 2.2;
   float w = max(sz, minW);
@@ -129,7 +137,7 @@ export function makeLanterns() {
   };
   geo.setAttribute('aBase', A.aBase); geo.setAttribute('aMotion', A.aMotion);
   geo.setAttribute('aHero', A.aHero); geo.setAttribute('aTarget', A.aTarget);
-  const uniforms = { uTime: { value: 0 }, uFlip: { value: 1 }, uGather: { value: 0 }, uFade: { value: 0 }, uSize: { value: 0.44 }, uPx: { value: 1 }, uHeroIn: { value: 1 } };
+  const uniforms = { uTime: { value: 0 }, uFlip: { value: 1 }, uGather: { value: 0 }, uFade: { value: 0 }, uSize: { value: 0.44 }, uPx: { value: 1 }, uHeroIn: { value: 1 }, uBox: { value: new THREE.Vector4(0, 0, 0, 0) }, uBoxZ: { value: 0 } };
   const mk = (flip) => {
     const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: { ...uniforms, uFlip: { value: flip } }, vertexShader: VERT, fragmentShader: FRAG,

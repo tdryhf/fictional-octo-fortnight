@@ -17,12 +17,12 @@ import { Cine } from '../_shared/cine.js';
 import './dance.css';
 
 const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
-const POST = { bloom: 0.95, bloomThreshold: 0.6, bloomRadius: 0.7, saturation: 1.14, vignette: 0.45, grain: 0.03, exposure: 1, toneMap: 1 };
+const POST = { bloom: 0.5, bloomThreshold: 0.82, bloomRadius: 0.55, saturation: 1.14, vignette: 0.45, grain: 0.03, exposure: 1, toneMap: 1 };
 const LETTER_H = 5.6;           // world height of the word
 const WORD_Z = -7, WORD_Y = 9.6;
 const FORMATION = [[-5.4, -3.6], [-2.7, -1.4], [0, 0.6], [2.7, -1.4], [5.4, -3.6]];
 const RIMS = ['#ff3df0', '#ff7a3d', '#ffe14d', '#3dffe0', '#8a5cff'];
-const N_SPARK = 2400, N_BEAM = 7;
+const N_SPARK = 900, N_BEAM = 4;   // calmer rig: the word and the dancers are the show, not the haze
 
 const PAL = /* glsl */`
 vec3 pal(float x){ x = fract(x);
@@ -45,9 +45,10 @@ void main(){
   float lit = smoothstep(bar + 0.015, bar - 0.015, g);
   float slat = smoothstep(0.18, 0.3, fract(vUv.y * 38.0)) * smoothstep(0.98, 0.86, fract(vUv.y * 38.0));
   vec3 hot = pal(gx * 0.7 + g * 0.25 + uHue);
-  vec3 col = hot * s.r * (0.12 + 0.1 * uGlow + 1.7 * lit * slat);
-  col += vec3(1.0) * s.r * smoothstep(0.018, 0.0, abs(g - bar)) * uOn * 1.6;           // the peak line
-  col += mix(vec3(1.0), hot, 0.35) * s.g * (1.0 + 1.6 * uBeat + 0.6 * uGlow);
+  // solid letters: a lit body with the equaliser inside, a thin coloured edge, never a white blow-out
+  vec3 col = hot * s.r * (0.32 + 0.08 * uGlow + 0.75 * lit * slat);
+  col += mix(hot, vec3(1.0), 0.5) * s.r * smoothstep(0.018, 0.0, abs(g - bar)) * uOn * 0.55;   // the peak line
+  col += hot * s.g * (0.55 + 0.35 * uBeat + 0.3 * uGlow);
   gl_FragColor = vec4(col, a);
 }`;
 
@@ -68,7 +69,7 @@ void main(){
   float twinkle = step(0.93, h(c + floor(uT * 4.0))) * 0.35 * uOn;
   float ang = atan(p.y, p.x) / 6.2831;
   vec3 hot = pal(r * 0.035 + ang * 0.5 + uHue);
-  float k = (0.06 + lit * 0.75 + ring * 1.4 + twinkle) * tile;
+  float k = (0.05 + lit * 0.45 + ring * 0.7 + twinkle * 0.6) * tile;
   vec3 col = hot * k * exp(-r * 0.07) + vec3(0.006, 0.004, 0.012);
   // a soft hot spot under the dancers so their feet sit on something
   col += vec3(1.0, 0.75, 0.9) * 0.05 * exp(-dot(p, p) * 0.02) * uLight;
@@ -87,7 +88,7 @@ void main(){
   p.x += sin(uT * 0.7 + aSeed.y * 30.0) * 0.6;
   p.y += uKick * aSeed.z * 0.8;
   vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
-  vA = sin(life * 3.1416) * uOn * (0.4 + 0.6 * uKick); vC = aSeed.x + aSeed.y;
+  vA = sin(life * 3.1416) * uOn * (0.25 + 0.3 * uKick); vC = aSeed.x + aSeed.y;
   gl_PointSize = uPx * (2.0 + 5.0 * aSeed.z) * (14.0 / -mv.z);
 }`;
 const SPARK_FS = /* glsl */`uniform float uHue; varying float vA; varying float vC; ${PAL}
@@ -142,7 +143,7 @@ export default class Dance extends Section {
       const len = 30, geo = new THREE.ConeGeometry(2.6, len, 36, 1, true); geo.translate(0, -len / 2, 0);
       const u = { uCol: { value: new THREE.Color(RIMS[i % RIMS.length]) }, uI: { value: 0 }, uLen: { value: len } };
       const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: u, vertexShader: BEAM_VS, fragmentShader: BEAM_FS, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      m.position.set((i - (N_BEAM - 1) / 2) * 5.2, 19, -9); m.frustumCulled = false; S.add(m);
+      m.position.set((i - (N_BEAM - 1) / 2) * 7.5, 19, -9); m.frustumCulled = false; S.add(m);
       this.beams.push({ m, u, ph: i * 0.9 });
     }
 
@@ -264,7 +265,7 @@ export default class Dance extends Section {
     // grade comes in as the shards clear
     if (t < 1.4 && this.post.toneMap < 1) { const k = smooth(t / 1.4); this.post.toneMap = k; this.post.vignette = POST.vignette * k; this.post.grain = POST.grain * k; }
     else if (t >= 1.4 && this.post.toneMap < 1) Object.assign(this.post, POST);
-    this.post.bloom = POST.bloom + 0.5 * this.kick * this.onAmt + 0.6 * this.punch;
+    this.post.bloom = POST.bloom + 0.12 * this.kick * this.onAmt + 0.15 * this.punch;
 
     // ---- the word: each letter slams in from behind the camera, then rides the beat ----
     const n = this.letters.length;
@@ -289,7 +290,7 @@ export default class Dance extends Section {
     this.beams.forEach((b, i) => {
       const sw = D.playing ? Math.sin(this.clock * Math.PI * 0.5 + b.ph) : Math.sin(t * 0.4 + b.ph) * 0.5;
       b.m.rotation.set(-0.32, 0, sw * 0.42 + (i - (N_BEAM - 1) / 2) * 0.05);
-      b.u.uI.value = beamOn * (0.16 + 0.22 * this.onAmt + 0.3 * this.kick * ((i + beatN) % 2));
+      b.u.uI.value = beamOn * (0.1 + 0.12 * this.onAmt + 0.12 * this.kick * ((i + beatN) % 2));
       b.u.uCol.value.set(RIMS[(i + Math.floor(this.clock / 2)) % RIMS.length]);
     });
     const SU = this.sparkU; SU.uT.value = t; SU.uKick.value = this.kick; SU.uOn.value = beamOn * (0.4 + 0.6 * this.onAmt); SU.uHue.value = this.hue;
@@ -301,7 +302,7 @@ export default class Dance extends Section {
       d.pose(2, 0, beatN, bp, 0, (1 - rise) * 2.4);
       const U = d.uniforms;
       U.uClipY.value = rise < 0.999 ? 0.01 : -10;
-      U.uLight.value = this.light; U.uRim.value = 1.4 + 1.6 * beatHit * this.onAmt;
+      U.uLight.value = this.light; U.uRim.value = 1.25 + 0.6 * beatHit * this.onAmt;
       U.uRimCol.value.copy(rim);
     }
 
