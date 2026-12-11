@@ -212,6 +212,17 @@
   }, true);
   addEventListener('wheel', function (e) { if (S.mode === 'stills') e.stopImmediatePropagation(); }, true);
 
+  // ---------- keep the laptop screen awake for the whole show ----------
+  // A screen that dims or sleeps in the middle of a skit is a black screen too. Asked for on the first click or
+  // key (browsers want a gesture), and again whenever the page comes back into view (the lock drops when hidden).
+  var lock = null;
+  function wake() {
+    if (lock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }).catch(function () {});
+  }
+  addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
+  document.addEventListener('visibilitychange', wake);
+
   // ---------- when the show can't start, play stills instead ----------
   addEventListener('error', function (e) {        // the show's own script failed to load
     var t = e && e.target; if (t && t.tagName === 'SCRIPT' && t.type === 'module') { note('show script failed to load'); S.stills(true, 'script failed'); }
