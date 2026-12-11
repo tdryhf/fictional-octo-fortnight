@@ -6,7 +6,8 @@
 // Motion: the previous slide's frame flips away tile by tile (a departures board); then, like stage
 // scenery on a fly system, each picture drops in from above on two ropes with a pulley's whirr,
 // swings a little and settles, while the one before is hauled up out of sight. A slow push-in
-// (Ken Burns) keeps every picture alive.
+// (Ken Burns) keeps every picture alive, under a warm stage-light pool and, now and then, a soft
+// light gliding across, as if a lamp moved on the rig.
 // The picture is never cropped badly: it covers the screen, centred.
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
@@ -16,7 +17,7 @@ import { Cine } from '../_shared/cine.js';
 
 const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
 const FS = /* glsl */`
-uniform sampler2D tMap; uniform float uOp, uImgAspect, uScreenAspect, uZoom, uDim, uEdge;
+uniform sampler2D tMap; uniform float uOp, uImgAspect, uScreenAspect, uZoom, uDim, uEdge, uT;
 varying vec2 vUv;
 void main(){
   vec2 uv = vUv - 0.5;
@@ -24,6 +25,13 @@ void main(){
   if (uImgAspect > uScreenAspect) uv.x *= uScreenAspect/uImgAspect; else uv.y *= uImgAspect/uScreenAspect;
   uv = uv/uZoom + 0.5;
   vec3 c = texture2D(tMap, uv).rgb*(1.0 - uDim);
+  // stage light: a warm pool from the rig above centre stage, the sides and floor a touch darker
+  vec2 q = vUv - vec2(0.5, 0.72); float pool = exp(-(q.x*q.x*2.4 + q.y*q.y*2.0));
+  c *= mix(0.84, 1.04, pool) * mix(vec3(1.0), vec3(1.04, 1.0, 0.93), pool*0.6);
+  // now and then a soft light glides across, as if a lamp moved on the rig
+  float s = fract(uT/17.0)*1.9 - 0.45;
+  float b = (vUv.x*0.8 + vUv.y*0.35 - s)*5.0;
+  c += vec3(1.0, 0.86, 0.66)*exp(-b*b)*0.045;
   vec2 e = min(vUv, 1.0 - vUv); float edge = 1.0 - smoothstep(0.0, 0.006, min(e.x, e.y));
   c += vec3(1.0, 0.95, 0.9)*edge*uEdge;
   gl_FragColor = vec4(c*uOp, uOp);
@@ -61,7 +69,7 @@ export function makeBackdrop(key, title) {
       return new Promise((res, rej) => {
         new THREE.TextureLoader().load(src, (tex) => {
           tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-          const u = { tMap: { value: tex }, uOp: { value: 0 }, uImgAspect: { value: tex.image.width / tex.image.height }, uScreenAspect: { value: 16 / 9 }, uZoom: { value: 1 }, uDim: { value: 0 }, uEdge: { value: 0 } };
+          const u = { tMap: { value: tex }, uOp: { value: 0 }, uImgAspect: { value: tex.image.width / tex.image.height }, uScreenAspect: { value: 16 / 9 }, uZoom: { value: 1 }, uDim: { value: 0 }, uEdge: { value: 0 }, uT: { value: 0 } };
           const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false }));
           m.visible = false; m.frustumCulled = false; this.scene.add(m);
           // two fly lines from the top edge up out of frame (children, so they move with the card)
@@ -101,7 +109,7 @@ export function makeBackdrop(key, title) {
       this.cards.forEach((c, i) => {
         const on = i === this.cur, was = i === this.prev;
         c.m.visible = on || (was && ku < 1);
-        c.u.uScreenAspect.value = this.camera.aspect;
+        c.u.uScreenAspect.value = this.camera.aspect; c.u.uT.value = since;
         c.m.scale.set(W * 1.002, H * 1.002, 1);
         if (on) {
           // drops from above on its lines, swings a touch and settles; the lines fly out once it is down
