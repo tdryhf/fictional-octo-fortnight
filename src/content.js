@@ -25,11 +25,11 @@ export const content = {
   // it wraps itself. `last` is the big closing line (keep it short), `author` the credit line.
   thought: {
     title: 'Thought of the Day',
-    paragraph: "You were born an original. Then the world hands you a photocopy: what to study, what to like, who to be, " +
-      "and calls it normal. Every stereotype is a copy of a copy, printed so many times the face has worn off. " +
-      "So stop tracing someone else's lines.",
-    last: "Don't die a copy.",
-    author: 'After John Mason',
+    paragraph: 'Stereotypes often lead people to judge others without truly knowing them. ' +
+      'Every individual has their own abilities, thoughts and qualities that make them unique. ' +
+      'No one should be defined by assumptions or general opinions.',
+    last: 'True understanding comes from looking beyond stereotypes and respecting everyone for who they are.',
+    author: '',
   },
 
   // SKITS (two role plays: skit 1 before the band, skit 2 after it). PLACEHOLDER titles until the scripts arrive.

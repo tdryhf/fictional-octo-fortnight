@@ -58,16 +58,16 @@ Every transition carries one element from the slide before into the next, like a
 1. **Title → Film** (task 1): a blade of light ignites across the shadow-play loop (on the loop's own light sweep when it is crossing the middle of the stage, else at the centre), sparks fly, the stage splits into two flats that swing away, light floods the gap and the camera flies through into the film's smoke (2.95 s; the film starts 1.7 s in). Title `leave()` returns `{ gateX, onBlade, bladeX, videoTime }`: `gateX` is the cut's x in uv (0..1), `onBlade` whether it rides the loop's own blade, `bladeX` where that blade is this frame (null if none) so the film can paint it out, `videoTime` the loop's current time.
 2. **Film → Prayer** (task 1): the film's last frame (grey smoke) parts like cloud around a rising sun: the orbital sunrise.
 3. **Prayer → Thought** (task 1 leaves, task 2 enters): prayer's `leave()` ends with the sunrise drawn in to **one warm dawn glow (`#ffd59a` core) on near-black, centred, about 25 % of screen height**. Thought's `enter()` catches that light on its first sheet of paper.
-Running order (Dec 2026): Title, Film, Prayer, Thought, Skit 1, Skit 1 backdrops, Band, Skit 2, Skit 2 backdrops, Dance, Thank you, Anthem.
+Running order (Dec 2026): Title, Film, Prayer, Thought, Skit 1, Skit 1 backdrops, Band, Skit 2, Skit 2 backdrops, Thank you, Anthem. (Dance removed 11 Dec: there is no dance in the assembly.)
 A backdrop section with no images listed in `content.backdrops` is skipped automatically.
 4. **Thought → Skit 1 → backdrops → Band → Skit 2 → backdrops → Dance**: each incoming section breaks the previous slide's last frame
    (`from.tex`) into 3D glass shards with `_shared/shatter.js` (skits: explode outward; backdrops: peel toward the camera; band:
    implode into the singularity; dance: burst). On a dev jump (`from.tex` null) each section starts on its own.
    Exceptions (Dec 11): **Band → Skit 2**: the band's last frame is sucked down a 3D vortex into one hot star
    (`_shared/exits.js`), and Skit 2 (`src/sections/skit2/`, rule cards stamped OUTDATED flipping to new roles) takes it.
-   **Dance → Thank you**: the dance burns away from the floor up into rising embers. **Backdrops**: after the peel, each picture drops in from above on two fly lines with a pulley
+   **Skit 2 → Thank you**: the rule wall burns away into rising embers (the Embers exit the Dance used). **Backdrops**: after the peel, each picture drops in from above on two fly lines with a pulley
    sound and the one before is hauled up (stage scenery), not a glass-card fly-in.
-7. **Dance → Thank you** (task 4): the word lifts away; the dancers' and floor's light points (`leave()` returns `{ spots }` in NDC) become rising sky lanterns.
+7. **Skit 2 → Thank you**: the rule wall burns into embers; spread points over the card wall (`leave()` returns `{ spots }` in NDC) become rising sky lanterns.
 8. **Thank you → Anthem** (task 4): the lanterns gather into the 24 spokes of the Ashoka Chakra; the tricolour unfurls behind it.
 
 ## Design language
