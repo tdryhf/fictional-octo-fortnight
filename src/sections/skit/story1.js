@@ -320,8 +320,8 @@ export function storySkit(Base) {
       // (so every word reads whole), comes back to the middle for old | new, and sweeps off left at the finale.
       const open = smoother(invLerp(0.15, 0.9, et));
       let seam = 0.5;
-      if (step <= 1) seam = lerp(0.5, 0.985, ease.glide(invLerp(1.2, 2.6, et)));
-      else if (step === 2) seam = lerp(0.985, 0.5, ease.glide(invLerp(0, 0.9, st))) + Math.sin(t * 0.35) * 0.01;
+      if (step <= 1) seam = lerp(0.5, 1.06, ease.glide(invLerp(1.2, 2.6, et)));      // fully off the right edge, so no line shows there
+      else if (step === 2) seam = lerp(1.06, 0.5, ease.glide(invLerp(0, 0.9, st))) + Math.sin(t * 0.35) * 0.01;
       else seam = lerp(0.5, -0.01, sw);
       U.uSeam.value = open < 0.01 ? -1 : seam;
       // the past background goes down to a dark print so the house and the words carry the light
