@@ -62,7 +62,7 @@ export default class Prayer extends Section {
         varying vec2 vUv;
         const vec3 GOLD = vec3(1., .70, .26), AMBER = vec3(1., .42, .08), HOT = vec3(1., .93, .80), SKYB = vec3(.13, .28, .78);
         const vec3 DAWN = vec3(1., .6654, .3231);
-        const vec3 AIRG = vec3(.25, .95, .45), AURG = vec3(.15, 1., .55), AURV = vec3(.55, .25, 1.);           // #ffd59a in linear light
+        const vec3 AIRG = vec3(.25, .95, .45), AURT = vec3(.2, .85, .8), AURD = vec3(1., .72, .38);           // #ffd59a in linear light
         float hash13(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
         float sm(float x){ x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
         vec3 rayDir(vec2 uv){ vec2 n = (uv - .5) * 2.; return normalize(uFwd + n.x * uAsp * uTh * uRight + n.y * uTh * uUp); }
@@ -106,15 +106,16 @@ export default class Prayer extends Section {
             col += stars(d) * uStars * (1. - clamp(broad * 1.5 + near * uDawn * 2., 0., 1.));
             // airglow: the thin green shell that orbit photos show just above the night limb
             col += AIRG * exp(-abs(h - .0075) / .0022) * (1. - near) * (.25 + .75 * uDawn) * .07;
-            // aurora at the sides, away from the sun: slow curtains of light rising off the limb
+            // aurora, only in the outer 15% of each side (never near the words): slow, faint curtains
+            // rising off the limb, dawn gold at the horizon turning cool teal above
             float phi = atan(d.x, -d.z);
-            float side = smoothstep(.14, .32, abs(phi));
+            float side = smoothstep(.7, .92, abs(uv.x - .5) * 2.);
             if (side > 0.) {
               float band = smoothstep(.4, .78, fbm(vec2(phi * 5. + uTime * .015, uTime * .02)));
               float rays = .55 + .45 * vnoise(vec2(phi * 90. + uTime * .05, uTime * .08));
               float hh = h - .004;
               float prof = smoothstep(0., .006, hh) * exp(-max(hh, 0.) / .035);
-              col += mix(AURG, AURV, smoothstep(.005, .05, hh)) * band * rays * prof * side * (1. - near) * .16 * (1. - .5 * uDawn);
+              col += mix(AURD, AURT, smoothstep(.002, .03, hh)) * band * rays * prof * side * .13;
             }
             // the sun's disc, only where the planet doesn't hide it
             col += HOT * uSunAmt * (smoothstep(.0105, .0075, a) * 30. + exp(-a / .012) * 3.);
