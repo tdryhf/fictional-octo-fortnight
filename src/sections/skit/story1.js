@@ -485,8 +485,9 @@ export function storySkit(Base) {
     }
 
     async leave() {
-      // words off first (the capture only sees WebGL), then the present's bright beat from index.js
-      await this.ctx.anim(0.4, (k) => { this.domFade = 1 - k; }, ease.silk);
+      // the fold into the gold string starts at once, the words clear in its first 0.3 s: the whole hand-off stays
+      // short, so the show's 3 s hand-off guard never cuts it on a slow PC (tweens slow down below 20 fps)
+      this.ctx.anim(0.3, (k) => { this.domFade = 1 - k; }, ease.silk);
       return super.leave();
     }
     exit() { super.exit(); this.domFade = 1; }
