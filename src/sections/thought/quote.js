@@ -442,7 +442,7 @@ export default class Thought extends Section {
     D.ck.style.opacity = smooth(invLerp(0.6, 1.4, tin)).toFixed(3);
     D.cover.style.display = outK >= 1 ? 'none' : '';
     D.head.style.opacity = smooth(invLerp(0.3, 1.0, tout)).toFixed(3);
-    D.head.style.letterSpacing = lerp(0.62, 0.42, ease.silk(clamp((tout - 0.3) / 1.2))).toFixed(3) + 'em';
+    D.head.style.letterSpacing = lerp(0.5, 0.34, ease.silk(clamp((tout - 0.3) / 1.2))).toFixed(3) + 'em';
 
     // ---- DOM: quote words
     const o = smooth(clamp((t - this.tOut) / 0.38));
@@ -474,7 +474,7 @@ export default class Thought extends Section {
         this._sheenOn = live;
       }
     } else if (this._sheenOn) { for (const w of this.words) w.inner.style.color = ''; this._sheenOn = false; }
-    D.count.style.opacity = (smooth(clamp((t - this.tPage) / 0.6)) * (1 - o) * 0.75).toFixed(3);
+    D.count.style.opacity = (smooth(clamp((t - this.tPage) / 0.6)) * (1 - o) * 0.9).toFixed(3);
 
     // ---- DOM: the author
     const a = t - this.tAuthor;
