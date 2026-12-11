@@ -380,20 +380,37 @@ export default class Skit2 extends Section {
     this.bgOld.renderOrder = -20; this.bgNew.renderOrder = -19;
     this.scene.add(this.bgOld, this.bgNew);
 
-    // THE PAST as a place: a papered wall of old notices. Opaque, with an alphaMap and a rising alphaTest so that on
-    // the click it burns away outward from the centre; an ember band just behind it glows along the burning edge.
+    // THE PAST as a place: a papered wall of old notices. On the click a soft ring of light spreads out from the
+    // centre and the old wall gives way behind it to the same wall relit (a soft-edged radial alpha that grows).
     const noise = makeNoise(R);
-    const wallBurn = burnMap(512, 286, 0.5, 0.52, 1.78, noise, 7);
     const wallGeo = new THREE.PlaneGeometry(36, 20.1);
     const layout = boardLayout(R);
-    this.wall = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ map: wallTex(R, layout), alphaMap: wallBurn, alphaTest: 0.001, toneMapped: false }));
+    const hole = (() => {
+      const S = 256, c = canvas(S, S), g = c.getContext('2d');
+      const grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+      grd.addColorStop(0, '#000'); grd.addColorStop(0.55, '#000'); grd.addColorStop(1, '#fff');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); g.fillStyle = grd; g.fillRect(0, 0, S, S);
+      const t = tex(c, false); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1;   // no mip blur at large repeats
+      return t;
+    })();
+    this.wall = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ map: wallTex(R, layout), alphaMap: hole, transparent: true, depthWrite: false, toneMapped: false }));
+    // the light that travels with it: a soft annulus riding just outside the opening
+    const ringT = (() => {
+      const S = 256, c = canvas(S, S), g = c.getContext('2d');
+      const grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+      grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.5, 'rgba(255,255,255,0)');
+      grd.addColorStop(0.78, 'rgba(255,255,255,1)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, S, S);
+      return tex(c);
+    })();
+    this.wallLight = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), basic(ringT, { opacity: 0, blending: THREE.AdditiveBlending }));
+    this.wallLight.position.set(0, -0.3, -12.4); this.wallLight.renderOrder = -15;
     // the same wall in the present, waiting behind the old one
     this.wallNow = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ map: presentWallTex(layout), toneMapped: false }));
-    this.wallNow.position.set(0, -0.3, -12.62); this.scene.add(this.wallNow);
-    this.wall.position.set(0, -0.3, -12.5); this.wall.renderOrder = -18;
-    this.wallEmber = new THREE.Mesh(wallGeo, basic(null, { alphaMap: wallBurn, alphaTest: 1.01, blending: THREE.AdditiveBlending, color: new THREE.Color(2.2, 0.9, 0.3) }));
-    this.wallEmber.position.set(0, -0.3, -12.56); this.wallEmber.renderOrder = -17;
-    this.scene.add(this.wall, this.wallEmber);
+    this.wallNow.position.set(0, -0.3, -12.62); this.wallNow.renderOrder = -18; this.scene.add(this.wallNow);
+    this.wall.position.set(0, -0.3, -12.5); this.wall.renderOrder = -17;
+    this.scene.add(this.wall, this.wallLight);
 
     // paper dust that becomes sparks
     const N = 420, pos = new Float32Array(N * 3); this.dustSeed = new Float32Array(N * 3);
@@ -507,11 +524,11 @@ export default class Skit2 extends Section {
     });
     // out-of-focus lights far behind the wall, drifting
     const bokT = bokehTex();
-    this.bokeh = Array.from({ length: 7 }, (_, i) => {
+    this.bokeh = Array.from({ length: 4 }, (_, i) => {
       const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: bokT, transparent: true, opacity: 0, depthWrite: false,
         blending: THREE.AdditiveBlending, toneMapped: false, color: new THREE.Color(0.9, 0.65, 0.4) }));
-      const sz = 0.8 + R() * 1.8; m.scale.set(sz, sz, 1);
-      const side = i % 3 === 0;   // most sit high behind the title; a few out at the far sides
+      const sz = 0.4 + R() * 0.8; m.scale.set(sz, sz, 1);
+      const side = false;          // all sit high behind the title, none at the edges of the frame
       m.userData = { x: side ? (i % 2 ? 1 : -1) * (11.5 + R() * 2) : (R() - 0.5) * 22, y: side ? (R() - 0.5) * 9 : 2.2 + R() * 4, z: -11 + R() * 3, ph: R() * 6.28, sp: 0.04 + R() * 0.06, a: 0.05 + R() * 0.08, hue: R() };
       m.renderOrder = -16; this.scene.add(m); return m;
     });
@@ -609,14 +626,18 @@ export default class Skit2 extends Section {
     // room
     this.bgNew.material.opacity = smooth(invLerp(WALL_AT - 0.5, WALL_AT, sw));   // waits hidden behind the wall
     {
-      const wk = clamp((sw - WALL_AT) / WALL_DUR), th = wk * 1.06;
-      this.wall.material.alphaTest = Math.max(0.001, th);
-      this.wall.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)) * (1 + 0.25 * smooth(invLerp(-0.6, 0, sw - WALL_AT)) * (1 - wk)));
-      this.wallEmber.material.alphaTest = wk > 0 && wk < 1 ? Math.max(0.001, th - 0.07) : 1.01;
-      this.wallEmber.material.opacity = 1;
+      const wk = clamp((sw - WALL_AT) / WALL_DUR);
+      // radius (in wall units) of the opening's outer edge; fully open inside 55 % of it
+      const Rad = wk <= 0 ? 0.001 : lerp(0.6, 34, ease.silk(wk)), k = 0.5 / Rad;
+      const am = this.wall.material.alphaMap;
+      am.repeat.set(36 * k, 20.1 * k); am.offset.set(0.5 - 0.5 * 36 * k, 0.5 - 0.5 * 20.1 * k);
+      this.wall.visible = wk < 1;
+      this.wall.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)));
       this.wallNow.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)));
+      this.wallLight.scale.set(Rad * 2, Rad * 2, 1);
+      this.wallLight.material.opacity = wk > 0 && wk < 1 ? Math.sin(wk * Math.PI) * 0.22 : 0;
+      this.wallLight.material.color.setRGB(lerp(1.0, 0.62, wk), lerp(0.78, 0.85, wk), lerp(0.5, 1.0, wk));
       this.post.grain = lerp(0.07, 0.03, smooth(wk));        // old film grain in the past, clean in the present
-      this.wallEmber.material.color.setRGB(2.2, 0.95, 0.32).multiplyScalar(1 / Math.max(0.18, th) * (1 - smooth(invLerp(0.8, 1, wk))));
     }
     this.bgOld.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)));
     this.bgNew.material.color.setScalar(1);
