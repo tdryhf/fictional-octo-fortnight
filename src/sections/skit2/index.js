@@ -31,7 +31,13 @@ const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.sea
 const OLD_WORD = 'OLD RULES', NEW_WORD = 'NEW ROLES';
 const CARD_W = 3.2, CARD_H = 1.62;
 // wall layout: three columns, two rows, under the title
-const SLOTS = [[-3.45, -0.5], [0, -0.5], [3.45, -0.5], [-3.45, -2.3], [0, -2.3], [3.45, -2.3]];
+// Layout: the skit is played live in front of the screen, so the focal detail sits in the upper part and the
+// lower third stays calm (only the wall). Cards a touch smaller, the title compact above them.
+const CS = 0.84;                              // card scale on the wall
+const SLOTS = [[-2.95, 0.9], [0, 0.9], [2.95, 0.9], [-2.95, -0.55], [0, -0.55], [2.95, -0.55]];
+const HERO_Y = 3.02, HS = 0.42;               // "SKIT 2", small, at the top
+const TILE_Y = 2.22, TS = 0.84;               // OLD RULES / NEW ROLES split-flap
+const RULE_Y = 1.72;
 const FLIP_ORDER = [0, 3, 1, 4, 2, 5];       // left to right, top then bottom
 const ENTRY_END = 2.0;                        // seconds after t0 when the entry has settled
 const SWEEP_END = 3.2;                        // seconds after the click when the past has burned away
@@ -70,7 +76,7 @@ function roundRect(g, x, y, w, h, r) {
 /** A spaced label (letters about 2.4 % of screen height), centred, with a short rule either side. */
 function kicker(g, text, W, y, col, ruleCol) {
   const sp = 6;
-  g.font = '700 58px "Space Mono"'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 64px "Space Mono"'; g.textAlign = 'center'; g.textBaseline = 'middle';
   if ('letterSpacing' in g) g.letterSpacing = sp + 'px';
   const w = g.measureText(text).width - sp;          // letter spacing also pads after the last letter
   g.fillStyle = col; g.fillText(text, W / 2 + sp / 2, y);
@@ -98,7 +104,7 @@ function cardFront(text, n, R) {
   // kicker
   kicker(g, `OLD RULE No. ${n}`, W, 92, '#5a3a16', '#8a6532');
   // the rule itself, in heavy letterpress serif
-  const { lines, size } = fitText(g, text, (s) => `900 ${s}px "Playfair Display"`, 88, W - 150, 2, 44);
+  const { lines, size } = fitText(g, text, (s) => `900 ${s}px "Playfair Display"`, 96, W - 150, 2, 44);
   const lh = size * 1.1, y0 = H * 0.6 - (lines.length - 1) * lh / 2;
   g.fillStyle = '#2a1a0c';
   lines.forEach((l, i) => g.fillText(l, W / 2, y0 + i * lh));
@@ -121,7 +127,7 @@ function cardBack(text) {
   // thin future-blue hairline frame
   g.strokeStyle = '#9fd8ff'; g.lineWidth = 3; roundRect(g, 20, 20, W - 40, H - 40, 24); g.stroke();
   kicker(g, 'NEW ROLE', W, 92, '#cfe9ff', '#9fd8ff');
-  const { lines, size } = fitText(g, text.toUpperCase(), (s) => `400 ${s}px Anton`, 112, W - 130, 2, 52);
+  const { lines, size } = fitText(g, text.toUpperCase(), (s) => `400 ${s}px Anton`, 120, W - 130, 2, 52);
   const lh = size * 1.08, y0 = H * 0.62 - (lines.length - 1) * lh / 2;
   g.fillStyle = '#f4f2f4';                           // reads as white, stays under the bloom threshold: crisp letters
   g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 8;  // a dark lift, no coloured halo
@@ -275,19 +281,28 @@ function burnMap(W, H, cx, cy, aspect, noise, scale) {
 }
 /** The PAST as a place: a dim wall papered with old printed notices, lit from the middle. Low contrast, so it
  *  is a world behind the cards and never competes with them. */
-function wallTex(R) {
-  const W = 2048, H = 1144, c = canvas(W, H), g = c.getContext('2d');
-  const base = g.createRadialGradient(W * 0.5, H * 0.46, 60, W * 0.5, H * 0.5, W * 0.62);
-  base.addColorStop(0, '#4a331c'); base.addColorStop(0.55, '#2a1c0f'); base.addColorStop(1, '#100a05');
+const WALL_W = 2048, WALL_H = 1144;
+/** Where the notices hang. Shared by the past wall and the present wall, so the present is the same place. */
+function boardLayout(R) {
+  const out = [];
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 7; col++) {
+    const w = 250 + R() * 80, h = 250 + R() * 60;
+    out.push({ w, h, x: col * (WALL_W / 7) + (R() - 0.5) * 60 + 20, y: row * (WALL_H / 4) + (R() - 0.5) * 50 + 10, rot: (R() - 0.5) * 0.06 });
+  }
+  return out;
+}
+function wallTex(R, layout) {
+  const W = WALL_W, H = WALL_H, c = canvas(W, H), g = c.getContext('2d');
+  // warm, low key light raking in from the left, like a lamp at the side of an old room
+  const base = g.createRadialGradient(W * 0.18, H * 0.3, 60, W * 0.35, H * 0.5, W * 0.85);
+  base.addColorStop(0, '#5a3d20'); base.addColorStop(0.45, '#2c1d0f'); base.addColorStop(1, '#0d0804');
   g.fillStyle = base; g.fillRect(0, 0, W, H);
   // old notices pasted edge to edge, each a little tilted, a little lighter or darker
   const ink = (a) => `rgba(239,229,207,${a})`;
   const heads = ['NOTICE', 'BY ORDER', 'HOUSEHOLD RULES', 'EST. 1952', 'THE WAY THINGS ARE', 'PUBLIC NOTICE', 'MIND YOUR MANNERS', 'RULES OF CONDUCT'];
   let hi = 0;
-  for (let row = 0; row < 4; row++) for (let col = 0; col < 7; col++) {
-    const w = 250 + R() * 80, h = 250 + R() * 60;
-    const x = col * (W / 7) + (R() - 0.5) * 60 + 20, y = row * (H / 4) + (R() - 0.5) * 50 + 10;
-    g.save(); g.translate(x + w / 2, y + h / 2); g.rotate((R() - 0.5) * 0.06);
+  for (const { w, h, x, y, rot } of layout) {
+    g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(rot);
     g.fillStyle = `rgba(210,180,130,${(0.05 + R() * 0.06).toFixed(3)})`; g.fillRect(-w / 2, -h / 2, w, h);
     g.strokeStyle = ink(0.07); g.lineWidth = 2; g.strokeRect(-w / 2 + 10, -h / 2 + 10, w - 20, h - 20);
     g.fillStyle = ink(0.1); g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -304,6 +319,27 @@ function wallTex(R) {
   // edges fall off into the dark
   const vg = g.createRadialGradient(W * 0.5, H * 0.48, W * 0.2, W * 0.5, H * 0.5, W * 0.62);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.75)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  return tex(c);
+}
+/** THE PRESENT, same place: the same wall relit in cool daylight from the same side, each old notice now a
+ *  clean glass panel with a future-blue hairline. Calm and mid-dark so the white words on the cards read. */
+function presentWallTex(layout) {
+  const W = WALL_W, H = WALL_H, c = canvas(W, H), g = c.getContext('2d');
+  const base = g.createRadialGradient(W * 0.18, H * 0.28, 60, W * 0.35, H * 0.5, W * 0.85);
+  base.addColorStop(0, '#3f5f82'); base.addColorStop(0.45, '#18253d'); base.addColorStop(1, '#060a14');
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  for (const { w, h, x, y } of layout) {
+    g.save(); g.translate(x + w / 2, y + h / 2);              // squared up: the present hangs straight
+    g.fillStyle = 'rgba(159,216,255,0.05)'; g.fillRect(-w / 2, -h / 2, w, h);
+    const sh = g.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    sh.addColorStop(0, 'rgba(255,255,255,0.07)'); sh.addColorStop(0.4, 'rgba(255,255,255,0)');
+    g.fillStyle = sh; g.fillRect(-w / 2, -h / 2, w, h);
+    g.strokeStyle = 'rgba(159,216,255,0.32)'; g.lineWidth = 2; g.strokeRect(-w / 2, -h / 2, w, h);
+    g.restore();
+  }
+  const vg = g.createRadialGradient(W * 0.5, H * 0.48, W * 0.2, W * 0.5, H * 0.5, W * 0.62);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)');
   g.fillStyle = vg; g.fillRect(0, 0, W, H);
   return tex(c);
 }
@@ -349,10 +385,14 @@ export default class Skit2 extends Section {
     const noise = makeNoise(R);
     const wallBurn = burnMap(512, 286, 0.5, 0.52, 1.78, noise, 7);
     const wallGeo = new THREE.PlaneGeometry(36, 20.1);
-    this.wall = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ map: wallTex(R), alphaMap: wallBurn, alphaTest: 0.001, toneMapped: false }));
+    const layout = boardLayout(R);
+    this.wall = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ map: wallTex(R, layout), alphaMap: wallBurn, alphaTest: 0.001, toneMapped: false }));
+    // the same wall in the present, waiting behind the old one
+    this.wallNow = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ map: presentWallTex(layout), toneMapped: false }));
+    this.wallNow.position.set(0, -0.3, -12.62); this.scene.add(this.wallNow);
     this.wall.position.set(0, -0.3, -12.5); this.wall.renderOrder = -18;
     this.wallEmber = new THREE.Mesh(wallGeo, basic(null, { alphaMap: wallBurn, alphaTest: 1.01, blending: THREE.AdditiveBlending, color: new THREE.Color(2.2, 0.9, 0.3) }));
-    this.wallEmber.position.set(0, -0.3, -12.6); this.wallEmber.renderOrder = -17;
+    this.wallEmber.position.set(0, -0.3, -12.56); this.wallEmber.renderOrder = -17;
     this.scene.add(this.wall, this.wallEmber);
 
     // paper dust that becomes sparks
@@ -373,7 +413,7 @@ export default class Skit2 extends Section {
     this.heroOld = new THREE.Mesh(heroGeo, basic(heroTex('old', this.cfg.hero), { opacity: 0 }));
     this.heroNew = new THREE.Mesh(heroGeo, basic(heroTex('new', this.cfg.hero), { opacity: 0 }));
     this.hero = new THREE.Group(); this.hero.add(this.heroOld, this.heroNew); this.heroNew.position.z = 0.01;
-    this.hero.position.set(0, 2.5, 0); this.hero.renderOrder = 5;
+    this.hero.position.set(0, HERO_Y, 0); this.hero.renderOrder = 5;
     this.scene.add(this.hero);
 
     // the split-flap title: OLD RULES -> NEW ROLES
@@ -388,7 +428,7 @@ export default class Skit2 extends Section {
       const back = new THREE.Mesh(tileGeo, basic(tileTex(b, 'new'), { opacity: 0 }));
       back.rotation.x = Math.PI;                 // upright and facing the hall once the tile has turned over
       grp.add(front, back);
-      grp.position.set(x0 + i * (tw + gap), 1.08, 0.2);
+      grp.position.set((x0 + i * (tw + gap)) * TS, TILE_Y, 0.2); grp.scale.setScalar(TS);
       this.scene.add(grp);
       this.tiles.push({ grp, front, back, changed: a !== b });
     }
@@ -444,7 +484,7 @@ export default class Skit2 extends Section {
 
     // a slow light sweeping over the wall
     this.sheen = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 6), basic(radial('rgba(255,226,170,1)', 'rgba(255,226,170,0)'), { opacity: 0, blending: THREE.AdditiveBlending }));
-    this.sheen.position.set(0, -1.4, 0.4); this.sheen.renderOrder = 8;
+    this.sheen.position.set(0, 0.2, 0.4); this.sheen.renderOrder = 8;
     this.scene.add(this.sheen);
 
     // hand-off from the band: its last frame on a plane that fills the view, and the star flaring out of it
@@ -482,8 +522,8 @@ export default class Skit2 extends Section {
       c.shadow.renderOrder = -2; this.scene.add(c.shadow);
     }
     // a hairline rule under the split-flap title, drawn out from the centre
-    this.rule = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 0.018), basic(null, { opacity: 0, color: new THREE.Color(0.78, 0.62, 0.39) }));
-    this.rule.position.set(0, 0.47, 0.2); this.scene.add(this.rule);
+    this.rule = new THREE.Mesh(new THREE.PlaneGeometry(7.4 * TS, 0.018), basic(null, { opacity: 0, color: new THREE.Color(0.78, 0.62, 0.39) }));
+    this.rule.position.set(0, RULE_Y, 0.2); this.scene.add(this.rule);
     // crop marks and kickers, fixed to the lens like a printed page's frame
     this.frame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), basic(frameTex(), { opacity: 0, depthTest: false, color: new THREE.Color(0.78, 0.62, 0.39) }));
     this.frame.renderOrder = 800; this.frame.frustumCulled = false; this.camera.add(this.frame);
@@ -574,6 +614,8 @@ export default class Skit2 extends Section {
       this.wall.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)) * (1 + 0.25 * smooth(invLerp(-0.6, 0, sw - WALL_AT)) * (1 - wk)));
       this.wallEmber.material.alphaTest = wk > 0 && wk < 1 ? Math.max(0.001, th - 0.07) : 1.01;
       this.wallEmber.material.opacity = 1;
+      this.wallNow.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)));
+      this.post.grain = lerp(0.07, 0.03, smooth(wk));        // old film grain in the past, clean in the present
       this.wallEmber.material.color.setRGB(2.2, 0.95, 0.32).multiplyScalar(1 / Math.max(0.18, th) * (1 - smooth(invLerp(0.8, 1, wk))));
     }
     this.bgOld.material.color.setScalar(smooth(invLerp(0.0, 0.7, et)));
@@ -596,8 +638,8 @@ export default class Skit2 extends Section {
     {
       const k = clamp((et - 0.35) / 0.8), land = ease.land(k);
       const s = lerp(1.5, 1, land) * (1 + Math.sin(clamp((sw - TITLE_AT - 0.1) / 0.5) * Math.PI) * 0.06);
-      this.hero.scale.set(s, s, 1);
-      this.hero.position.set(0, 2.5 + Math.sin(t * 0.7) * 0.03, lerp(3, 0, land));
+      this.hero.scale.set(s * HS, s * HS, 1);
+      this.hero.position.set(0, HERO_Y + Math.sin(t * 0.7) * 0.03, lerp(3, 0, land));
       const on = smooth(k * 2.5);
       const nw = smooth(invLerp(TITLE_AT + 0.1, TITLE_AT + 0.5, sw));
       this.heroOld.material.opacity = on * (1 - nw);
@@ -610,7 +652,7 @@ export default class Skit2 extends Section {
       const kin = clamp((et - 0.95 - i * 0.05) / 0.45);
       const flip = ease.land(clamp((sw - TITLE_AT - 0.05 - i * 0.06) / 0.55));
       tl.grp.rotation.x = -(1 - ease.silk(kin)) * Math.PI * 0.5 - flip * Math.PI;
-      tl.grp.position.y = 1.08 + Math.sin(t * 0.7 + 0.4) * 0.03;
+      tl.grp.position.y = TILE_Y + Math.sin(t * 0.7 + 0.4) * 0.03;
       tl.grp.position.z = 0.2 + Math.sin(clamp(flip) * Math.PI) * 0.35;
       const op = smooth(kin * 2);
       tl.front.material.opacity = op; tl.back.material.opacity = op;
@@ -628,7 +670,7 @@ export default class Skit2 extends Section {
       c.grp.position.set(lerp(0, c.x, si), lerp(0, c.y, land) + bob * si, lerp(2.2, c.z, si) + lift);
       c.grp.rotation.set(lerp(c.from.rx, 0, land) + Math.sin(t * 0.5 + c.phase) * 0.02,
         lerp(c.from.ry, c.ry, land), lerp(c.from.rz, 0, land));
-      const sc = lerp(0.25, 1, si); c.grp.scale.set(sc, sc, 1);
+      const sc = lerp(0.25, 1, si) * CS; c.grp.scale.set(sc, sc, 1);
       const op = smooth(kin * 4), lit = sw >= ig;
       c.front.visible = !lit; c.front.material.opacity = op;
       c.burn.material.alphaTest = lit ? Math.max(0.001, th) : 1.01;
@@ -644,7 +686,7 @@ export default class Skit2 extends Section {
       c.stamp.rotation.z = c.stampRz + (1 - sk) * 0.25;
       // a small warm flash as it catches
       const fk = clamp((sw - ig) / 0.5);
-      c.flash.position.set(c.grp.position.x + c.sx, c.grp.position.y + c.sy, c.grp.position.z + 0.3);
+      c.flash.position.set(c.grp.position.x + c.sx * CS, c.grp.position.y + c.sy * CS, c.grp.position.z + 0.3);
       const fs = lerp(0.8, 3.2, ease.silk(fk)); c.flash.scale.set(fs, fs * 0.7, 1);
       c.flash.material.opacity = fk > 0 && fk < 1 ? (1 - fk) * 0.7 : 0;
       c.flash.material.color.setRGB(2.2, 1.1, 0.45);
@@ -656,7 +698,7 @@ export default class Skit2 extends Section {
         const age = sw - s.at, c = s.c;
         if (age > 0 && age < s.life) {
           const f = 1 - age / s.life;
-          P.setXYZ(k, c.grp.position.x + s.ox + s.vx * age + Math.sin(age * 5 + s.ph) * 0.05, c.grp.position.y + s.oy + s.vy * age + 0.25 * age * age, c.grp.position.z + 0.06);
+          P.setXYZ(k, c.grp.position.x + s.ox * CS + s.vx * age + Math.sin(age * 5 + s.ph) * 0.05, c.grp.position.y + s.oy * CS + s.vy * age + 0.25 * age * age, c.grp.position.z + 0.06);
           C.setXYZ(k, 2.2 * f * f, 0.95 * f * f * f, 0.3 * f * f * f);
         } else C.setXYZ(k, 0, 0, 0);
       });
