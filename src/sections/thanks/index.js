@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, damp, ease, invLerp, screenQuad, textTexture } from '../../core/util.js';
 import { makeLanterns, makeSky, lanternPos, COUNT, HERO, CAM_H } from './lanterns.js';
-import { chakraNDC } from '../anthem/layout.js';
+import { chakraNDC, GATHER } from '../anthem/layout.js';
 import { FROM_FRAG } from '../dance/fx.js';
 import { Reveal } from '../dance/fx.js';
 import './thanks.css';
@@ -165,7 +165,9 @@ export default class Thanks extends Section {
       this.entry = 99; this.fromQuad.visible = false; Object.assign(this.post, POST);
       this.v.out = i >= 1 ? 1 : 0;
     }
-    this.rLine.set(i === 1, instant);
+    // one text at a time: on a click the closing lines wait until "Thank You" has gone
+    if (instant || i !== 1) { this.lineDue = null; this.rLine.set(i === 1, instant); }
+    else { this.lineDue = this.entry + 0.8; this.rLine.set(false); }
     this.rGrat && this.rGrat.set(i === 2, instant);
   }
 
@@ -211,8 +213,10 @@ export default class Thanks extends Section {
     // ---- the words in the sky ----
     if (this.title) {
       const rev = ease.silk(invLerp(2.1, 5.6, e));
-      this.v.out = damp(this.v.out, this.step >= 1 ? 1 : 0, 1.4, dt);
+      this.v.out = damp(this.v.out, this.step >= 1 ? 1 : 0, 3.2, dt);
+      if (this.step >= 1 && this.v.out > 0.985) this.v.out = 1;
       const out = this.v.out;
+      for (const m of [this.title, this.titleR, this.titleD, this.by]) m.visible = out < 1;
       for (const m of [this.title, this.titleR, this.titleD]) {
         const u = m.material.uniforms;
         u.uReveal.value = rev; u.uOut.value = out; u.uTime.value = t;
@@ -224,6 +228,7 @@ export default class Thanks extends Section {
       bu.uReveal.value = ease.silk(invLerp(4.4, 6.6, e)); bu.uOut.value = Math.max(out, 0); bu.uTime.value = t + 3; bu.uAlpha.value = 1 - this.gather;
       this.by.position.y = this.byY + lift;
     }
+    if (this.lineDue != null && this.entry >= this.lineDue) { this.lineDue = null; if (this.step === 1) this.rLine.set(true); }
     this._dt = dt; if (this.title) this.clearBox();
     this.rLine.update(dt); this.rGrat && this.rGrat.update(dt);
   }
@@ -283,7 +288,7 @@ export default class Thanks extends Section {
     const used = new Set();
     for (let k = 0; k < 24; k++) {
       const a = Math.PI / 2 - (k / 24) * Math.PI * 2;
-      const tx = cx + (Math.cos(a) * r * 0.58) / aspect, ty = cy + Math.sin(a) * r * 0.58;
+      const tx = cx + (Math.cos(a) * r * 0.58 * GATHER) / aspect, ty = cy + Math.sin(a) * r * 0.58 * GATHER;
       let best = -1, bd = 1e9;
       for (const c of cand) { if (used.has(c.i)) continue; const dd = (c.x - tx) ** 2 + (c.y - ty) ** 2; if (dd < bd) { bd = dd; best = c.i; } }
       if (best < 0) break;
@@ -296,7 +301,7 @@ export default class Thanks extends Section {
     await this.ctx.anim(1.5, (q) => {
       this.gather = ease.glide(q);
       // the lanterns become small, distinct points of light: the glow must not melt them into one blob
-      this.post.bloom = POST.bloom * (1 - 0.7 * this.gather);
+      this.post.bloom = POST.bloom * (1 - 0.35 * this.gather);
       this.sky.uniforms.uNight.value = lerp(n0, 1, ease.glide(clamp(q * 1.15)));
     }, ease.linear);
     return { chakra: true };

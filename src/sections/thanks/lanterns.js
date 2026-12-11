@@ -58,7 +58,11 @@ void main(){
   vA *= 1.0 - uFade;
   vWarm = fract(aMotion.y * 13.7);
   vFlick = 0.9 + 0.1*sin(uTime*7.0 + aMotion.y*20.0)*sin(uTime*3.1 + aMotion.y*5.0);
-  float sz = uSize * aMotion.z * mix(1.0, 0.13, gs) * mix(0.3, 1.0, vGrow);
+  // about 40% fewer lanterns, thinned most in the middle of the frame so the words sit in calm dark
+  float nx = abs(aBase.x) / (-aBase.y * 0.775 + 2.5);
+  float drop = mix(0.62, 0.2, smoothstep(0.08, 0.7, nx));
+  if (aHero.w < 0.5) vA *= mix(step(drop, fract(aMotion.y * 91.7 + aMotion.z * 13.1)), 1.0, gs);
+  float sz = uSize * aMotion.z * mix(1.0, 0.42, gs) * mix(0.3, 1.0, vGrow);
   vec3 wp = p;
   if (uFlip < 0.0) {
     wp.y = -p.y;

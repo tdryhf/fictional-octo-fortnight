@@ -1,15 +1,14 @@
 // NATIONAL ANTHEM (task 4)
 // Seam 8 in: the twenty-four lanterns that Thank You gathered into a ring each stretch into a spoke
 // of the Ashoka Chakra, in gold; the rim and hub draw in; the tricolour unfurls behind from the hoist;
-// the chakra settles onto the cloth and becomes navy. Then everything is still.
-// The anthem itself is sung live, so this section is silent, and once the flag has settled nothing on
-// screen moves: no shimmer, no ripple, no effect on the flag. Flag colours and proportions follow the
+// the chakra settles onto the cloth and becomes navy. Then only a slow, gentle wave stays in the cloth.
+// The anthem itself is sung live, so this section is silent: no shimmer, no effects. Flag colours and proportions follow the
 // Flag Code of India, and the post grade is neutral (no tone mapping, no bloom) so the colours are exact.
 // Steps: 0 "Please stand for the National Anthem" → 1 the anthem's name, quietly, under the flag.
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
-import { ease, invLerp, screenQuad } from '../../core/util.js';
-import { FLAG, chakraNDC } from './layout.js';
+import { ease, invLerp, lerp, screenQuad } from '../../core/util.js';
+import { FLAG, chakraNDC, GATHER } from './layout.js';
 import { makeFlag, makeGoldChakra } from './flag.js';
 import { Reveal, FROM_FRAG } from '../dance/fx.js';
 import './anthem.css';
@@ -71,7 +70,7 @@ export default class Anthem extends Section {
 
     const { r } = chakraNDC();
     this.gold = makeGoldChakra();
-    this.gold.mesh.scale.set(r, r, 1);
+    this.gold.mesh.scale.set(r * GATHER, r * GATHER, 1); this.chakraR = r;
     this.gold.mesh.position.set(0, FLAG.cy * 2, 0.5);
     this.scene.add(this.gold.mesh);
 
@@ -106,7 +105,7 @@ export default class Anthem extends Section {
     this.fromMat.uniforms.uMix.value = this.hasFrom ? 1 : 0;
     this.rCall.set(false, true); this.rTitle.set(false, true);
     this._wordsDue = -1;
-    this.entry = 0; this.wordsAt = 1.5;   // the call comes early, so the hall stands as the flag forms
+    this.entry = 0; this.waveT = 0; this.wordsAt = 1.5;   // the call comes early, so the hall stands as the flag forms
     this.setStep(0, false);
   }
 
@@ -139,11 +138,14 @@ export default class Anthem extends Section {
     F.uUnfurl.value = ease.glide(invLerp(2.0, 4.0, e));
     this.bgU.uShadow.value = F.uUnfurl.value;
     this.bgU.uRays.value = ease.glide(invLerp(2.4, 4.8, e));
-    F.uWave.value = invLerp(1.8, 2.4, e) * (1 - ease.glide(invLerp(3.6, 5.0, e)));
-    // the cloth's clock stops with the wave, so the settled flag is perfectly still
-    if (F.uWave.value > 0) F.uTime.value = t;
+    // the unfurling wave settles to a slow, gentle one that keeps going
+    F.uWave.value = invLerp(1.8, 2.4, e) * (1 - 0.8 * ease.glide(invLerp(3.6, 5.0, e)));
+    F.uTime.value = this.waveT = (this.waveT || 0) + dt * lerp(1, 0.45, ease.glide(invLerp(3.6, 5.0, e)));
     // 2.7–3.7  as the cloth reaches the middle, the gold chakra settles onto it and becomes navy
-    const land = ease.glide(invLerp(2.7, 3.7, e));
+    // the big gold chakra the lanterns formed comes down to the cloth's size as the flag arrives
+    const shrink = ease.glide(invLerp(2.2, 3.6, e)), gs = this.chakraR * lerp(GATHER, 1, shrink);
+    this.gold.mesh.scale.set(gs, gs, 1);
+    const land = ease.glide(invLerp(2.9, 3.8, e));
     F.uChakra.value = land;
     G.uAlpha.value = 1 - land;
     G.uGlow.value = 1 - ease.glide(invLerp(2.2, 3.4, e));

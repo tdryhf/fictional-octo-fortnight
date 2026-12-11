@@ -1,11 +1,11 @@
 /* National Anthem (task 4). Quiet words under a still flag; two gold hairlines frame the call. */
 .an { position: absolute; inset: 0; pointer-events: none; }
-/* the flag's lower edge sits at 29.5% from the bottom (anthem/layout.js); words sit in the space below it */
+/* the flag's lower edge sits at 26.5% from the bottom (anthem/layout.js); words sit in the space below it */
 .an-call, .an-title { position: absolute; left: 0; right: 0; top: 77.5%; text-align: center; opacity: 0; visibility: hidden; will-change: transform, opacity, filter; }
 .an-call { font: 400 4.6vh/1.2 var(--serif); color: #f6ecd9; letter-spacing: 0.02em; }
 .an-title { display: flex; justify-content: center; align-items: baseline; gap: 2.4vh; }
-.an-en { font: italic 400 4.2vh/1.2 var(--serif); color: #efe5cf; opacity: 0.92; }
-.an-hi { font: 500 3.6vh/1.4 var(--deva); color: #efe5cf; opacity: 0.8; }
+.an-en { font: italic 400 4.6vh/1.2 var(--serif); color: #efe5cf; opacity: 0.92; }
+.an-hi { font: 500 3.8vh/1.4 var(--deva); color: #efe5cf; opacity: 0.8; }
 .an-title::before { content: ''; order: 1; width: 1px; height: 3.2vh; background: currentColor; opacity: 0.35; align-self: center; color: #efe5cf; }
 .an-hi { order: 2; }
 .an-call { display: flex; justify-content: center; align-items: center; gap: 2.6vh; }

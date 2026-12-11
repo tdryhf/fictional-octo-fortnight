@@ -117,7 +117,7 @@ export class Vortex {
 
 /* ------------------------------------------------------------------------------------ Embers */
 const BURN_FS = /* glsl */`
-uniform sampler2D tPrev; uniform float uK, uAspect; varying vec2 vUv;
+uniform sampler2D tPrev; uniform float uK, uAspect, uEdge; varying vec2 vUv;
 ${NOISE}
 float burnAt(vec2 uv, vec3 c){
   float lum = dot(c, vec3(0.3, 0.59, 0.11));
@@ -128,10 +128,10 @@ void main(){
   float b = burnAt(vUv, c), th = uK*1.3 - 0.15;
   float d = b - th;                                              // < 0: already burnt
   if (d < 0.0) discard;
-  float edge = 1.0 - smoothstep(0.0, 0.022, d);
+  float edge = (1.0 - smoothstep(0.0, 0.022, d)) * uEdge;   // uEdge 0: no glowing burn line, a clean dissolve
   vec3 ember = mix(vec3(1.0, 0.35, 0.05), vec3(1.0, 0.85, 0.45), edge*edge)*1.7;
   // the paper chars just ahead of the flame
-  c *= 1.0 - (1.0 - smoothstep(0.0, 0.12, d))*0.75;
+  c *= 1.0 - (1.0 - smoothstep(0.0, 0.12, d))*0.75*uEdge;
   gl_FragColor = vec4(mix(c, ember, edge), 1.0);
 }`;
 const EMBER_VS = /* glsl */`
@@ -175,7 +175,7 @@ export class Embers {
   constructor(camera, { cols = 220, rows = 124 } = {}) {
     this.camera = camera; this.D = 4;
     this.black = blackBacking(camera);
-    this.u = { uK: { value: 0 } };
+    this.u = { uK: { value: 0 }, uEdge: { value: 1 } };
     this.frame = new HeldFrame(camera, BURN_FS, this.u, { renderOrder: 998, D: this.D });
     const n = cols * rows, pos = new Float32Array(n * 3), rnd = new Float32Array(n * 4);
     let s = 7; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -193,8 +193,8 @@ export class Embers {
     this.points.frustumCulled = false; this.points.renderOrder = 999; this.points.visible = false;
     camera.add(this.points);
   }
-  async play(section, { dur = 1.6 } = {}) {
-    const ctx = section.ctx;
+  async play(section, { dur = 1.6, edge = 1 } = {}) {
+    const ctx = section.ctx; this.u.uEdge.value = edge;
     const { tex } = ctx.show.capture();
     Object.assign(section.post, NEUTRAL);
     this.frame.hold(ctx.renderer, tex);

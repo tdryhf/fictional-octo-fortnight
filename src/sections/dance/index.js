@@ -45,11 +45,12 @@ void main(){
   float g = (vUv.y - uPad) / (1.0 - 2.0 * uPad);
   float lit = smoothstep(bar + 0.015, bar - 0.015, g);
   float slat = smoothstep(0.18, 0.3, fract(vUv.y * 38.0)) * smoothstep(0.98, 0.86, fract(vUv.y * 38.0));
-  vec3 hot = pal(gx * 0.7 + g * 0.25 + uHue);
-  // solid letters: a lit body with the equaliser inside, a thin coloured edge, never a white blow-out
-  vec3 col = hot * s.r * (0.32 + 0.08 * uGlow + 0.75 * lit * slat);
-  col += mix(hot, vec3(1.0), 0.5) * s.r * smoothstep(0.018, 0.0, abs(g - bar)) * uOn * 0.55;   // the peak line
-  col += hot * s.g * (0.55 + 0.35 * uBeat + 0.3 * uGlow);
+  // one material: warm brass that lifts to cream where the equaliser lights it, and one rose rim light
+  vec3 brass = mix(vec3(0.62, 0.42, 0.22), vec3(0.98, 0.86, 0.66), smoothstep(0.0, 1.0, g));
+  vec3 cream = vec3(1.0, 0.93, 0.8), rim = vec3(1.0, 0.36, 0.42);
+  vec3 col = brass * s.r * (0.42 + 0.08 * uGlow) + cream * s.r * 0.5 * lit * slat;
+  col += cream * s.r * smoothstep(0.018, 0.0, abs(g - bar)) * uOn * 0.4;   // the peak line
+  col += rim * s.g * (0.5 + 0.3 * uBeat + 0.25 * uGlow);
   gl_FragColor = vec4(col, a);
 }`;
 
@@ -70,7 +71,11 @@ void main(){
   float twinkle = step(0.93, h(c + floor(uT * 4.0))) * 0.35 * uOn;
   float ang = atan(p.y, p.x) / 6.2831;
   vec3 hot = pal(r * 0.035 + ang * 0.5 + uHue);
-  float k = (0.04 + lit * 0.3 + ring * 0.4 + twinkle * 0.3) * tile;
+  hot = mix(vec3(dot(hot, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.9, 0.78), hot, 0.22);   // low saturation, warm
+  float near = 0.0;
+  for (int i = 0; i < 5; i++) { vec2 q = vW.xz - uFeet[i]; near += exp(-dot(q, q) * 0.11); }
+  near = clamp(near, 0.0, 1.0);
+  float k = (0.03 + (lit * 0.3 + ring * 0.35 + twinkle * 0.2) * near) * tile;
   vec3 col = hot * k * exp(-r * 0.07) + vec3(0.006, 0.004, 0.012);
   // a soft hot spot under the dancers so their feet sit on something
   col += vec3(1.0, 0.88, 0.74) * 0.11 * exp(-dot(p, p) * 0.025) * uLight;
@@ -97,7 +102,7 @@ void main(){
   gl_PointSize = uPx * (2.0 + 5.0 * aSeed.z) * (14.0 / -mv.z);
 }`;
 const SPARK_FS = /* glsl */`uniform float uHue; varying float vA; varying float vC; ${PAL}
-void main(){ float d = length(gl_PointCoord - 0.5); float s = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(mix(vec3(1.0), pal(vC * 0.5 + uHue), 0.6) * s * s * vA, 1.0); }`;
+void main(){ float d = length(gl_PointCoord - 0.5); float s = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vec3(1.0, 0.84, 0.62) * s * s * vA, 1.0); }`;
 
 export default class Dance extends Section {
   static id = 'dance';
@@ -114,7 +119,7 @@ export default class Dance extends Section {
     this.scene.fog = new THREE.FogExp2(0x020106, 0.018);
     this.light = 1; this.hue = 0; this.ring = 9; this.kick = 0; this.punch = 0;
     this.dropT = Infinity; this.leaving = false; this.lift = 0;
-    this.clock = 0; this._v = new THREE.Vector3(); this._warm = new THREE.Color(1, 0.9, 0.78); this._look = new THREE.Vector3();
+    this.clock = 0; this._v = new THREE.Vector3(); this._warm = new THREE.Color(1, 0.9, 0.78); this._rose = new THREE.Color(1, 0.55, 0.6); this._look = new THREE.Vector3();
   }
 
   async load() {
@@ -246,7 +251,7 @@ export default class Dance extends Section {
     Object.assign(this.post, POST, { toneMap: had ? 0 : 1, vignette: had ? 0 : POST.vignette, grain: had ? 0 : POST.grain });
     this.deck.show(false);
     if (this.sound) { this.cine.whoosh(0, 1.0, 0.8, -0.6, 0.4); this.padStop?.(0.3); this.padStop = this.cine.pad([110, 164.8, 220, 277.2], 0.03, 900); }
-    setTimeout(() => { if (!this.leaving && this.ctx.show.cur === this) this.deck.show(true); }, SHOT ? 0 : 2200);
+    this.deckAt = this.time + 2.2;   // the player fades in only once the entry has landed
   }
 
   setStep(i, instant = false) {
@@ -256,7 +261,7 @@ export default class Dance extends Section {
   }
   settle() {
     this.shatter.finish(); Object.assign(this.post, POST);
-    this.t0 = Math.min(this.t0, this.time - 4); this.landed = this.letters.length; this.deck.show(true);
+    this.t0 = Math.min(this.t0, this.time - 4); this.landed = this.letters.length; this.deck.show(true); this.deckAt = null;
   }
   hurry() {
     if (this.countT != null) { this.fire(); return true; }   // a click during the count-in goes straight to the drop
@@ -283,6 +288,7 @@ export default class Dance extends Section {
 
   update(t, dt) {
     this.shatter.update(dt);
+    if (this.deckAt != null && this.time >= this.deckAt && !this.leaving) { this.deckAt = null; this.deck.show(true); }
     const D = this.deck; D.update(t, dt);
     // the spectrum texture (also breathes a little when nothing plays, so the word is never dead)
     const idle = D.playing ? 0 : 1;
@@ -337,7 +343,7 @@ export default class Dance extends Section {
       const sw = D.playing ? Math.sin(this.clock * Math.PI * 0.5 + b.ph) : Math.sin(t * 0.4 + b.ph) * 0.5;
       b.m.rotation.set(-0.32, 0, sw * 0.42 + (i - (N_BEAM - 1) / 2) * 0.05);
       b.u.uI.value = beamOn * (0.07 + 0.07 * this.onAmt + 0.07 * this.kick * ((i + beatN) % 2));
-      b.u.uCol.value.set(RIMS[(i + Math.floor(this.clock / 2)) % RIMS.length]).lerp(this._warm, 0.65);
+      b.u.uCol.value.copy((i + Math.floor(this.clock / 2)) % 2 ? this._rose : this._warm);
     });
     const SU = this.sparkU; SU.uT.value = t; SU.uKick.value = this.kick; SU.uOn.value = beamOn * (0.2 + 0.3 * this.onAmt); SU.uHue.value = this.hue;
     SU.uPx.value = this.ctx.renderer.getPixelRatio() * this.ctx.size.h / 1080;
@@ -380,7 +386,7 @@ export default class Dance extends Section {
     }
     // no dim to black: the picture burns away from the floor up and every burnt bit rises as an ember;
     // the Thank You lifts its lanterns out of those embers
-    await this.embers.play(this, { dur: 1.7 });
+    await this.embers.play(this, { dur: 1.7, edge: 0 });
     return { spots };
   }
 
