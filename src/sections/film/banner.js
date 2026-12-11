@@ -212,8 +212,8 @@ export class Banner {
           float te = t0 + .05 + pow(aA.x, .8) * (t1 - t0 - .15);     // when it leaves the rod
           float life = .5 + aA.y * .7, age = uFt - te;
           if (age < 0. || age > life) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
-          float half = uW * .5;
-          float R = mix(${(CORE * 2).toFixed(4)}, half, glide((te - t0) / (t1 - t0)));
+          float hw = uW * .5;
+          float R = mix(${(CORE * 2).toFixed(4)}, hw, glide((te - t0) / (t1 - t0)));
           float side = aA.w < .5 ? -1. : 1.;
           // most from the finials (top and bottom), some from along the cloth edge
           float yy = aA.z < .7 ? (aA.z < .35 ? 1. : -1.) * (uH * .55 + .03) : (aB.w - .5) * uH;

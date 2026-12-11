@@ -272,7 +272,7 @@ export default class Film extends Section {
   bannerTick(t) {
     if (!this.banner) return;
     try {
-      const fade = this.U.uFade.value * (1 - this.U.uStill.value) * (this.leaving ? 0 : 1);
+      const fade = this.U.uFade.value * (1 - this.U.uStill.value);
       this.banner.update(this.filmTime(t), t, fade);
     } catch (e) { console.warn('banner off', e); try { this.banner.hide(); } catch (_) { /* */ } this.banner = null; }
   }
