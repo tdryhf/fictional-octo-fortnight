@@ -24,6 +24,7 @@ import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, smoother, ease, invLerp } from '../../core/util.js';
 import { HeldFrame } from '../_shared/frame.js';
 import { Cine } from '../_shared/cine.js';
+import { storySkit } from './story1.js';
 
 const SHOT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('shot');
 const MOODS = {
@@ -188,7 +189,13 @@ function rowTextures(pairs, size) {
   return { past: mk(cp), now: mk(cn) };
 }
 
+// Skit 1 tells its own story on top of this (story1.js); Skit 2 is this class as it is.
 export function makeSkit(index) {
+  const Skit = makeSeamSkit(index);
+  return index === 0 ? storySkit(Skit) : Skit;
+}
+
+function makeSeamSkit(index) {
   return class Skit extends Section {
     static id = 'skit' + (index + 1);
     static title = 'Skit ' + (index + 1);

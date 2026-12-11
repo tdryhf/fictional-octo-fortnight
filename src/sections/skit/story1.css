@@ -1,0 +1,41 @@
+/* Skit 1 ("Ghar Ki Soch"): every size in vh so it reads from the back of a hall on a projector. Motion is driven from JS. */
+.s1 { position: absolute; inset: 0; pointer-events: none; }
+.s1 > div { position: absolute; opacity: 0; will-change: transform, opacity; }
+.s1-head { left: 4.5vw; top: 4.2vh; display: flex; align-items: baseline; gap: 1.6vh; }
+.s1-k { font: 700 2.6vh var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--bronze-hi); }
+.s1-t { font: 900 5.4vh var(--serif); color: #fff3dc; letter-spacing: .01em; text-shadow: 0 .3vh 2vh #000c; }
+
+.s1-flip { inset: 0; opacity: 1 !important; }
+.s1-old, .s1-new { position: absolute; top: 22vh; width: 42vw; display: flex; flex-direction: column; gap: 1.4vh; padding: 3vh 2vw; border-radius: 3vh; }
+.s1-old { background: radial-gradient(ellipse closest-side at 50% 55%, #0a0705d9 0%, #0a070599 55%, #0000 100%); }
+.s1-new { background: radial-gradient(ellipse closest-side at 50% 55%, #02050cd9 0%, #02050c99 55%, #0000 100%); }
+.s1-old { left: 2vw; align-items: flex-start; text-align: left; }
+.s1-new { right: 2vw; align-items: flex-end; text-align: right; }
+.s1-lab { font: 700 2.2vh var(--mono); letter-spacing: .35em; text-transform: uppercase; }
+.s1-old .s1-lab { color: var(--bronze); }
+.s1-new .s1-lab { color: var(--future); }
+.s1-line { display: block; line-height: 1.04; text-wrap: balance; }
+.s1-old .s1-line { font: 900 7.2vh var(--serif); color: #f1dcb4; text-shadow: 0 .4vh 2.4vh #000; }
+.s1-new .s1-line { font: 400 9vh var(--display); text-transform: uppercase; letter-spacing: .01em; color: #fff;
+  text-shadow: 0 0 2.4vh #5fd6ffaa, 0 .4vh 2.4vh #000; }
+.s1-lw { position: relative; display: block; }
+.s1-strike { position: absolute; left: -1vw; right: -1vw; top: calc(50% - .45vh); height: .9vh; border-radius: .5vh;
+  background: linear-gradient(90deg, #b8432f, #e0603f); box-shadow: 0 0 1.4vh #e0603f99; transform-origin: 0 50%; transform: scaleX(0); }
+
+.s1-final { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 12vh;
+  background: radial-gradient(ellipse 46% 34% at 50% 44%, #000a 0%, #0006 55%, #0000 100%); }
+.s1-f1 { font: 400 17vh var(--display); text-transform: uppercase; letter-spacing: .03em; color: #fff; line-height: 1;
+  text-shadow: 0 0 3vh #5fd6ff99, 0 .6vh 3vh #000; }
+.s1-f2 { font: italic 700 7vh var(--serif); color: var(--dawn); margin-top: 1vh; text-shadow: 0 .4vh 2.4vh #000; }
+
+.s1-cast { left: 3vw; right: 3vw; bottom: 3.6vh; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.2vw; opacity: 1 !important; }
+.s1-card { display: flex; align-items: center; gap: 1.2vh; padding: 1.4vh 1.4vh; border-radius: 1.2vh;
+  background: linear-gradient(180deg, #14110dd9, #0b0907e6); border: 1px solid #e9c48a33; box-shadow: 0 1vh 3vh #0009;
+  opacity: 0; transition: border-color .4s, box-shadow .4s, background .4s; }
+.s1-ic { flex: none; width: 5.6vh; height: 5.6vh; color: var(--bronze-hi); }
+.s1-ic svg { width: 100%; height: 100%; display: block; }
+.s1-txt { display: flex; flex-direction: column; min-width: 0; }
+.s1-txt b { font: 900 3.9vh var(--serif); color: #fff3dc; line-height: 1.05; }
+.s1-txt em { font: 500 2.6vh var(--sans); font-style: normal; color: #d8cbb4; line-height: 1.15; }
+.s1-card.on { border-color: #9fd8ffcc; background: linear-gradient(180deg, #102030e6, #081018ee); box-shadow: 0 0 3vh #5fd6ff55, 0 1vh 3vh #000a; }
+.s1-card.on .s1-ic { color: var(--future); }
