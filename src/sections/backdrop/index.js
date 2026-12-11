@@ -3,9 +3,10 @@
 // skit2 and put the files in public/media/backdrops/. One click per picture. An empty list skips
 // the slide entirely. Emergency: drag a picture onto the window while a backdrop slide is up.
 //
-// Motion: the previous slide's frame flips away tile by tile (a departures board) to reveal the
-// first picture; each next picture flies in from deep behind as a lit card while the current one
-// tilts back and falls away into the dark. A slow push-in (Ken Burns) keeps every picture alive.
+// Motion: the previous slide's frame flips away tile by tile (a departures board); then, like stage
+// scenery on a fly system, each picture drops in from above on two ropes with a pulley's whirr,
+// swings a little and settles, while the one before is hauled up out of sight. A slow push-in
+// (Ken Burns) keeps every picture alive.
 // The picture is never cropped badly: it covers the screen, centred.
 import * as THREE from 'three';
 import { Section } from '../../core/section.js';
@@ -63,7 +64,13 @@ export function makeBackdrop(key, title) {
           const u = { tMap: { value: tex }, uOp: { value: 0 }, uImgAspect: { value: tex.image.width / tex.image.height }, uScreenAspect: { value: 16 / 9 }, uZoom: { value: 1 }, uDim: { value: 0 }, uEdge: { value: 0 } };
           const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false }));
           m.visible = false; m.frustumCulled = false; this.scene.add(m);
-          this.cards.push({ m, u }); this.failed = false; res();
+          // two fly lines from the top edge up out of frame (children, so they move with the card)
+          const rope = new THREE.MeshBasicMaterial({ color: 0x8a8378, transparent: true, opacity: 0, depthWrite: false });
+          for (const x of [-0.3, 0.3]) {
+            const l = new THREE.Mesh(new THREE.PlaneGeometry(0.0025, 1.4), rope);
+            l.position.set(x, 0.5 + 0.7, -0.001); l.frustumCulled = false; l.renderOrder = 3; m.add(l);
+          }
+          this.cards.push({ m, u, rope }); this.failed = false; res();
         }, undefined, rej);
       });
     }
@@ -74,36 +81,41 @@ export function makeBackdrop(key, title) {
       this.cur = 0; this.prev = -1; this.changeT = this.time;
       const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'peel', origin: [0.5, 0.5], dur: 1.5 });
       this.inDelay = had ? 0.35 : 0;
-      if (this.sound) this.cine.whoosh(0, 1.2, -0.5, 0.5, 0.35);
+      if (this.sound) { this.cine.whoosh(0, 1.2, -0.5, 0.5, 0.35); this.cine.pulley?.(this.inDelay, 1.1, 0.28, false); }
     }
     setStep(i, instant = false) {
       this.step = i;
       const n = clamp(i, 0, this.cards.length - 1);
       if (instant) { this.prev = -1; this.cur = n; this.changeT = this.time - 5; this.inDelay = 0; this.shatter.finish(); return; }
       this.prev = this.cur; this.cur = n; this.changeT = this.time; this.inDelay = 0;
-      if (this.sound) { this.cine.whoosh(0, 0.9, 0.6, -0.6, 0.35); this.cine.impact(0.7, 0.35); }
+      if (this.sound) { this.cine.pulley?.(0, 1.3, 0.28, true); this.cine.pulley?.(0.25, 1.1, 0.24, false); this.cine.impact(1.25, 0.22); }
     }
-    hurry() { if (this.time - this.changeT < 1.0) { this.changeT = this.time - 3; this.shatter.finish(); return true; } return false; }
+    hurry() { if (this.time - this.changeT < 1.6) { this.changeT = this.time - 3; this.shatter.finish(); return true; } return false; }
     update(t, dt) {
       this.shatter.update(dt);
       const D = 10, H = 2 * D * Math.tan(THREE.MathUtils.degToRad(20)), W = H * this.camera.aspect;
-      const k = ease.silk(clamp((t - this.changeT - this.inDelay) / 1.3));
+      const since = t - this.changeT;
+      const kd = clamp((since - this.inDelay - (this.prev >= 0 ? 0.25 : 0)) / 1.6);   // the new drop
+      const ku = ease.silk(clamp(since / 1.3));                                        // the old one hauled up
+      const fall = 1 - Math.pow(1 - kd, 3);                                            // fast, then braking
       this.cards.forEach((c, i) => {
         const on = i === this.cur, was = i === this.prev;
-        c.m.visible = on || (was && k < 1);
+        c.m.visible = on || (was && ku < 1);
         c.u.uScreenAspect.value = this.camera.aspect;
         c.m.scale.set(W * 1.002, H * 1.002, 1);
         if (on) {
-          // fly in from deep behind, turning to face the hall, lit edge fading as it lands
-          c.m.position.set(0, lerp(-0.6, 0, k), lerp(-18, 0, k));
-          c.m.rotation.set(lerp(0.25, 0, k), lerp(-0.5, 0, k), 0);
-          c.u.uOp.value = smooth(k * 2.2); c.u.uEdge.value = (1 - k) * 0.9; c.u.uDim.value = (1 - k) * 0.4;
-          c.u.uZoom.value = 1.0 + 0.04 * smooth(invLerp(0, 30, t - this.changeT));   // slow push-in
+          // drops from above on its lines, swings a touch and settles; the lines fly out once it is down
+          const swing = Math.sin(kd * 11) * Math.pow(1 - kd, 2);
+          c.m.position.set(0, H * 1.12 * (1 - fall) - swing * 0.05, 0);
+          c.m.rotation.set(0, 0, swing * 0.02);
+          c.u.uOp.value = 1; c.u.uEdge.value = 0; c.u.uDim.value = (1 - kd) * 0.25;
+          c.rope.opacity = 0.85 * (1 - smooth(invLerp(0.85, 1, kd)));
+          c.u.uZoom.value = 1.0 + 0.04 * smooth(invLerp(0, 30, since));   // slow push-in
           c.m.renderOrder = 2;
         } else if (was) {
-          // tilt back and fall away
-          c.m.position.set(0, -k * 2.5, -k * 6); c.m.rotation.set(-k * 0.9, 0, 0);
-          c.u.uOp.value = 1 - smooth(k); c.u.uDim.value = k * 0.7; c.u.uEdge.value = 0; c.m.renderOrder = 1;
+          c.m.position.set(0, H * 1.15 * ku, -0.02); c.m.rotation.set(0, 0, 0);
+          c.u.uOp.value = 1; c.u.uDim.value = ku * 0.5; c.u.uEdge.value = 0; c.rope.opacity = 0.85 * (1 - ku);
+          c.m.renderOrder = 1;
         }
       });
       this.camera.position.set(Math.sin(t * 0.1) * 0.05, Math.cos(t * 0.08) * 0.03, 10);
