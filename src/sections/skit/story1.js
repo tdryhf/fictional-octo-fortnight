@@ -396,7 +396,9 @@ export function storySkit(Base) {
       const flash = step === 2 ? Math.sin(Math.PI * clamp(invLerp(0.9, 2.1, st))) : 0;
       const houseOp = step === 0 ? 0.24 : step === 1 ? lerp(0.24, 0.85, smooth(invLerp(0, 1, st))) : step === 2 ? lerp(0.85, 0.7, turn) + flash * 0.3 : lerp(0.7, 0.6, smooth(invLerp(0, 1.2, st)));
       this.houseU.uOp.value = houseOp; this.frameU.uOp.value = houseOp;
-      const hx = step === 1 || step === 2 ? 2.7 : 0;      // same place in the past and the present
+      const fitH = Math.min(1, U.uView.value.x / U.uView.value.y / (16 / 9));      // on a 4:3 screen the house shrinks and moves in, so it stays inside the safe margin
+      this.house.scale.setScalar(fitH);
+      const hx = (step === 1 || step === 2 ? 2.7 : 0) * fitH;      // same place in the past and the present
       const hz = step === 0 ? -6.5 : step === 1 ? -7 : step === 2 ? -7 - flash * 0.6 : -5;
       this.house.position.x = step === 2 ? hx : damp(this.house.position.x, hx, 2.2, dt);
       this.house.position.z = damp(this.house.position.z, hz, 2.2, dt);
