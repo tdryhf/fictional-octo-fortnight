@@ -17,6 +17,9 @@ const CSS = /* css */`
 .pr { position:absolute; inset:0; text-align:center; color:var(--paper); }
 .pr > * { position:absolute; left:0; right:0; margin:0 auto; will-change: transform, opacity, filter; }
 .pr-kicker { top:17.5vh; font:700 3.2vh var(--mono); letter-spacing:.42em; text-transform:uppercase; color:var(--bronze); padding-left:.42em; }
+.pr-kicker::before, .pr-kicker::after { content:''; display:inline-block; vertical-align:middle; width:6vw; height:1px; margin:0 1.6vw; }
+.pr-kicker::before { background:linear-gradient(90deg, transparent, var(--bronze-hi)); }
+.pr-kicker::after { background:linear-gradient(90deg, var(--bronze-hi), transparent); }
 .pr-title { top:22.5vh; font:400 9.6vh/1.1 var(--serif); color:#fff3dc; letter-spacing:.01em;
   text-shadow: 0 0 4vh rgba(0,0,0,.55); }
 .pr-rule { top:36.5vh; width:16vw; height:1px; background:linear-gradient(90deg, transparent, var(--bronze-hi), transparent); }
@@ -55,7 +58,8 @@ export default class Prayer extends Section {
         uniform float uGather, uGlowR, uFade; uniform vec2 uGlowC;
         varying vec2 vUv;
         const vec3 GOLD = vec3(1., .70, .26), AMBER = vec3(1., .42, .08), HOT = vec3(1., .93, .80), SKYB = vec3(.13, .28, .78);
-        const vec3 DAWN = vec3(1., .6654, .3231);           // #ffd59a in linear light
+        const vec3 DAWN = vec3(1., .6654, .3231);
+        const vec3 AIRG = vec3(.25, .95, .45), AURG = vec3(.15, 1., .55), AURV = vec3(.55, .25, 1.);           // #ffd59a in linear light
         float hash13(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
         float sm(float x){ x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
         vec3 rayDir(vec2 uv){ vec2 n = (uv - .5) * 2.; return normalize(uFwd + n.x * uAsp * uTh * uRight + n.y * uTh * uUp); }
@@ -97,6 +101,18 @@ export default class Prayer extends Section {
             float thin = exp(-h / .0035), broad = exp(-h / .028), haze = exp(-h / .16);
             col = hue * glowAmt * (1.6 * thin + .55 * broad) + mix(SKYB, AMBER, near) * haze * uDawn * .05;
             col += stars(d) * uStars * (1. - clamp(broad * 1.5 + near * uDawn * 2., 0., 1.));
+            // airglow: the thin green shell that orbit photos show just above the night limb
+            col += AIRG * exp(-abs(h - .0075) / .0022) * (1. - near) * (.25 + .75 * uDawn) * .07;
+            // aurora at the sides, away from the sun: slow curtains of light rising off the limb
+            float phi = atan(d.x, -d.z);
+            float side = smoothstep(.14, .32, abs(phi));
+            if (side > 0.) {
+              float band = smoothstep(.4, .78, fbm(vec2(phi * 5. + uTime * .015, uTime * .02)));
+              float rays = .55 + .45 * vnoise(vec2(phi * 90. + uTime * .05, uTime * .08));
+              float hh = h - .004;
+              float prof = smoothstep(0., .006, hh) * exp(-max(hh, 0.) / .035);
+              col += mix(AURG, AURV, smoothstep(.005, .05, hh)) * band * rays * prof * side * (1. - near) * .16 * (1. - .5 * uDawn);
+            }
             // the sun's disc, only where the planet doesn't hide it
             col += HOT * uSunAmt * (smoothstep(.0105, .0075, a) * 30. + exp(-a / .012) * 3.);
           } else {
