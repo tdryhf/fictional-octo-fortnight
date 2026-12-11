@@ -60,6 +60,18 @@ function roundRect(g, x, y, w, h, r) {
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
 
+/** A small spaced label (about 2 % of screen height on the card), centred, with a short rule either side. */
+function kicker(g, text, W, y, col, ruleCol) {
+  const sp = 7;
+  g.font = '700 44px "Space Mono"'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if ('letterSpacing' in g) g.letterSpacing = sp + 'px';
+  const w = g.measureText(text).width - sp;          // letter spacing also pads after the last letter
+  g.fillStyle = col; g.fillText(text, W / 2 + sp / 2, y);
+  if ('letterSpacing' in g) g.letterSpacing = '0px';
+  g.fillStyle = ruleCol;
+  g.fillRect(W / 2 - w / 2 - 70, y - 1.5, 46, 3); g.fillRect(W / 2 + w / 2 + 24, y - 1.5, 46, 3);
+}
+
 /** The front of a card: an old printed rule on aged paper. */
 function cardFront(text, n, R) {
   const W = 1024, H = Math.round(1024 * CARD_H / CARD_W), c = canvas(W, H), g = c.getContext('2d');
@@ -77,14 +89,10 @@ function cardFront(text, n, R) {
   g.strokeStyle = '#8a6532'; g.lineWidth = 6; g.strokeRect(22, 22, W - 44, H - 44);
   g.lineWidth = 2; g.strokeRect(36, 36, W - 72, H - 72);
   // kicker
-  g.fillStyle = '#7a5428'; g.font = '700 30px "Space Mono"'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  if ('letterSpacing' in g) g.letterSpacing = '8px';
-  g.fillText(`OLD RULE  No. ${n}`, W / 2 + 4, 82);
-  if ('letterSpacing' in g) g.letterSpacing = '0px';
-  g.fillStyle = '#8a6532'; g.fillRect(W / 2 - 70, 108, 140, 3);
+  kicker(g, `OLD RULE No. ${n}`, W, 84, '#5a3a16', '#8a6532');
   // the rule itself, in heavy letterpress serif
-  const { lines, size } = fitText(g, text, (s) => `900 ${s}px "Playfair Display"`, 92, W - 150, 2, 44);
-  const lh = size * 1.1, y0 = H * 0.58 - (lines.length - 1) * lh / 2;
+  const { lines, size } = fitText(g, text, (s) => `900 ${s}px "Playfair Display"`, 88, W - 150, 2, 44);
+  const lh = size * 1.1, y0 = H * 0.6 - (lines.length - 1) * lh / 2;
   g.fillStyle = '#2a1a0c';
   lines.forEach((l, i) => g.fillText(l, W / 2, y0 + i * lh));
   return tex(c);
@@ -103,14 +111,11 @@ function cardBack(text) {
   const fr = g.createLinearGradient(0, 0, W, 0);
   fr.addColorStop(0, '#ff3ca8'); fr.addColorStop(0.55, '#ff7a59'); fr.addColorStop(1, '#ffc24a');
   g.strokeStyle = fr; g.lineWidth = 10; roundRect(g, 18, 18, W - 36, H - 36, 26); g.stroke();
-  g.fillStyle = '#ff7ac8'; g.font = '700 30px "Space Mono"'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  if ('letterSpacing' in g) g.letterSpacing = '10px';
-  g.fillText('NEW ROLE', W / 2 + 5, 80);
-  if ('letterSpacing' in g) g.letterSpacing = '0px';
-  const { lines, size } = fitText(g, text.toUpperCase(), (s) => `400 ${s}px Anton`, 118, W - 130, 2, 52);
-  const lh = size * 1.08, y0 = H * 0.6 - (lines.length - 1) * lh / 2;
-  g.fillStyle = '#ffffff';
-  g.shadowColor = 'rgba(255,70,180,0.8)'; g.shadowBlur = 24;
+  kicker(g, 'NEW ROLE', W, 84, '#ffc3e4', '#ff6fbf');
+  const { lines, size } = fitText(g, text.toUpperCase(), (s) => `400 ${s}px Anton`, 112, W - 130, 2, 52);
+  const lh = size * 1.08, y0 = H * 0.62 - (lines.length - 1) * lh / 2;
+  g.fillStyle = '#f4f2f4';                           // reads as white, stays under the bloom threshold: crisp letters
+  g.shadowColor = 'rgba(255,70,180,0.45)'; g.shadowBlur = 11;
   lines.forEach((l, i) => g.fillText(l, W / 2, y0 + i * lh));
   return tex(c);
 }
@@ -144,8 +149,8 @@ function tileTex(ch, era) {
     g.fillStyle = grd; roundRect(g, 6, 6, W - 12, H - 12, 18); g.fill();
     const fr = g.createLinearGradient(0, 0, 0, H); fr.addColorStop(0, '#ff3ca8'); fr.addColorStop(1, '#ffb347');
     g.strokeStyle = fr; g.lineWidth = 6; roundRect(g, 6, 6, W - 12, H - 12, 18); g.stroke();
-    g.fillStyle = '#ffffff'; g.font = '400 250px Anton';
-    g.shadowColor = 'rgba(255,70,180,0.9)'; g.shadowBlur = 20;
+    g.fillStyle = '#f4f2f4'; g.font = '400 250px Anton';
+    g.shadowColor = 'rgba(255,70,180,0.5)'; g.shadowBlur = 10;
   }
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(ch, W / 2, H / 2 + (era === 'old' ? 12 : 8));
@@ -166,8 +171,8 @@ function heroTex(era, text = 'SKIT 2') {
     g.font = '400 400px Anton';
     if ('letterSpacing' in g) g.letterSpacing = '24px';
     const grd = g.createLinearGradient(W * 0.25, 0, W * 0.75, 0);
-    grd.addColorStop(0, '#ff4fb4'); grd.addColorStop(0.5, '#ffffff'); grd.addColorStop(1, '#ffc24a');
-    g.fillStyle = grd; g.shadowColor = 'rgba(255,60,170,0.75)'; g.shadowBlur = 40;
+    grd.addColorStop(0, '#ff4fb4'); grd.addColorStop(0.5, '#f4f2f4'); grd.addColorStop(1, '#ffc24a');
+    g.fillStyle = grd; g.shadowColor = 'rgba(255,60,170,0.55)'; g.shadowBlur = 26;
     g.fillText(text, W / 2 + 12, H * 0.54);
   }
   return tex(c);
@@ -235,7 +240,9 @@ function frameTex() {
 /** A soft rectangular shadow for a card. */
 function shadowTex() {
   const W = 256, H = 160, c = canvas(W, H), g = c.getContext('2d');
-  g.filter = 'blur(14px)'; g.fillStyle = 'rgba(0,0,0,1)'; g.fillRect(34, 30, W - 68, H - 60);
+  // draw the rectangle off the canvas and keep only its blurred shadow
+  g.shadowColor = 'rgba(0,0,0,1)'; g.shadowBlur = 26; g.shadowOffsetX = 1000; g.fillStyle = '#000';
+  g.fillRect(44 - 1000, 40, W - 88, H - 80);
   return tex(c);
 }
 
@@ -251,7 +258,7 @@ export default class Skit2 extends Section {
     this.cfg = ctx.content.skits[1];
     this.steps = 2;
     // flat print and paper: no tone mapping, so the cream stays cream; bloom only on the flashes
-    this.post = { bloom: 0.5, bloomThreshold: 0.98, bloomRadius: 0.55, toneMap: 0, exposure: 1, vignette: 0.34, grain: 0.04, saturation: 1.05 };
+    this.post = { bloom: 0.5, bloomThreshold: 1.0, bloomRadius: 0.55, toneMap: 0, exposure: 1, vignette: 0.34, grain: 0.04, saturation: 1.05 };
     this.camera = new THREE.PerspectiveCamera(40, ctx.size.aspect, 0.05, 200);
     this.camera.position.set(0, 0, 10);
     this.scene.add(this.camera);
@@ -318,8 +325,8 @@ export default class Skit2 extends Section {
     const flashTex = radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 128);
     this.cards = pairs.map(([oldRule, newRole], i) => {
       const grp = new THREE.Group();
-      const front = new THREE.Mesh(cardGeo, basic(cardFront(oldRule, i + 1, R), { opacity: 0 }));
-      const back = new THREE.Mesh(cardGeo, basic(cardBack(newRole), { opacity: 0 }));
+      const front = new THREE.Mesh(cardGeo, basic(cardFront(oldRule, i + 1, R), { opacity: 0, depthWrite: true }));
+      const back = new THREE.Mesh(cardGeo, basic(cardBack(newRole), { opacity: 0, depthWrite: true }));
       back.rotation.y = Math.PI;
       const stamp = new THREE.Mesh(stampGeo, basic(stampTex(R), { opacity: 0 }));
       stamp.position.set((R() - 0.5) * 0.4, (R() - 0.5) * 0.2, 0.02); stamp.rotation.z = -0.2 + (R() - 0.5) * 0.18;
@@ -362,7 +369,8 @@ export default class Skit2 extends Section {
       const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: bokT, transparent: true, opacity: 0, depthWrite: false,
         blending: THREE.AdditiveBlending, toneMapped: false, color: new THREE.Color(0.9, 0.65, 0.4) }));
       const sz = 0.8 + R() * 1.8; m.scale.set(sz, sz, 1);
-      m.userData = { x: (R() - 0.5) * 22, y: (R() - 0.5) * 11, z: -11 + R() * 3, ph: R() * 6.28, sp: 0.04 + R() * 0.06, a: 0.05 + R() * 0.08, hue: R() };
+      const side = i % 3 === 0;   // most sit high behind the title; a few out at the far sides
+      m.userData = { x: side ? (i % 2 ? 1 : -1) * (11.5 + R() * 2) : (R() - 0.5) * 22, y: side ? (R() - 0.5) * 9 : 2.2 + R() * 4, z: -11 + R() * 3, ph: R() * 6.28, sp: 0.04 + R() * 0.06, a: 0.05 + R() * 0.08, hue: R() };
       m.renderOrder = -16; this.scene.add(m); return m;
     });
     // a soft shadow under every card, so the wall has depth
@@ -539,11 +547,11 @@ export default class Skit2 extends Section {
     });
     this.cards.forEach((c) => {
       const p = c.grp.position, lift = p.z - c.z;          // lifts during the flip: shadow drops and softens
-      c.shadow.position.set(p.x + 0.14 + lift * 0.18, p.y - 0.2 - lift * 0.25, p.z - 0.35);
-      c.shadow.rotation.z = c.grp.rotation.z;
+      c.shadow.position.set(p.x + 0.06 + lift * 0.18, p.y - 0.16 - lift * 0.25, p.z - 0.3);
+      c.shadow.rotation.set(0, c.ry, c.grp.rotation.z);    // follows the card's tilt on the wall
       const turn = Math.abs(Math.cos(c.grp.rotation.y - c.ry));
       c.shadow.scale.set(c.grp.scale.x * Math.max(0.12, turn) * (1 + lift * 0.15), c.grp.scale.y * (1 + lift * 0.15), 1);
-      c.shadow.material.opacity = c.front.material.opacity * 0.6 * (1 - lift * 0.4);
+      c.shadow.material.opacity = c.front.material.opacity * 0.5 * (1 - lift * 0.4);
     });
     {
       const k = ease.silk(clamp((et - 1.3) / 0.9));
