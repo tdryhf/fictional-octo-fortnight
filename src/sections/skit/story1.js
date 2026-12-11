@@ -388,7 +388,7 @@ export function storySkit(Base) {
       this.houseU.uDraw.value = draw * 1.001;
       this.frameU.uDraw.value = ease.silk(invLerp(2.6, 3.8, et)) * 1.001;
       const flash = step === 2 ? Math.sin(Math.PI * clamp(invLerp(0.9, 2.1, st))) : 0;
-      const houseOp = step === 0 ? 0.24 : step === 1 ? lerp(0.24, 0.85, smooth(invLerp(0, 1, st))) : step === 2 ? lerp(0.85, 0.7, turn) + flash * 0.3 : lerp(0.7, 1, smooth(invLerp(0, 1.2, st)));
+      const houseOp = step === 0 ? 0.24 : step === 1 ? lerp(0.24, 0.85, smooth(invLerp(0, 1, st))) : step === 2 ? lerp(0.85, 0.7, turn) + flash * 0.3 : lerp(0.7, 0.6, smooth(invLerp(0, 1.2, st)));
       this.houseU.uOp.value = houseOp; this.frameU.uOp.value = houseOp;
       const hx = step === 1 ? 2.7 : step === 2 ? lerp(2.7, -2.7, turn) : 0;
       const hz = step === 0 ? -6.5 : step === 1 ? -7 : step === 2 ? -7 - flash * 0.6 : -5;
@@ -430,7 +430,7 @@ export function storySkit(Base) {
         const lit = step === 0 ? 0 : step === 1 ? smooth(invLerp(0.5 + i * 0.32, 0.9 + i * 0.32, st)) : 1;
         const on = flip && flip.who === c.id ? fIn * (1 - fOut) : 0;
         const hi = step >= 3 ? 0.06 + 0.04 * Math.sin(t * 1.6 + i) : on * (present ? 0.9 : 0.5) + flash * 0.5;
-        w.uLit.value = damp(w.uLit.value, lit * (step === 1 ? 0.8 : 1), 8, dt);
+        w.uLit.value = damp(w.uLit.value, lit * (step === 1 ? 0.8 : step >= 3 ? 0.3 : 1), 4, dt);      // dim behind the finale's words
         w.uHi.value = damp(w.uHi.value, hi, 6, dt);
         w.uMorph.value = morph;
       });
