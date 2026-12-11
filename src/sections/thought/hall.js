@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, smoother, ease, invLerp, rng } from '../../core/util.js';
 import { Cine } from '../_shared/cine.js';
+import { Aperture } from '../_shared/exits.js';
 import { envMap, fitFov, letters, mannequin, bakeMannequin, INV_ACES } from '../_shared/stage3d.js';
 import './hall.css';
 
@@ -294,6 +295,8 @@ export default class Thought extends Section {
           gl_FragColor = vec4(prev*m + vec3(3.2, 2.1, 0.9)*ring*(1.0 - smoothstep(1.0, 1.6, uR)), max(m, ring)); }`,
     }));
     this.iris.frustumCulled = false; this.iris.renderOrder = 1000; this.iris.visible = false; S.add(this.iris);
+    // the seam in use: the dawn glow is cut into aperture blades that swing open past the camera
+    this.aperture = new Aperture(this.camera, { invAces: true });
 
     this.cine = new Cine(this.ctx.audio, 'thought', { wet: 0.34 });
     this.update(0, 0);
@@ -312,8 +315,9 @@ export default class Thought extends Section {
     this.resetState();
     this.setCaption(null, true); this.creditEl.classList.remove('on');
     const had = !!(from && from.tex);
-    if (had) { this.irisU.tPrev.value = from.tex; this.iris.visible = true; this.irisT = 0.15; this.irisU.uR.value = 0; }
-    else this.iris.visible = false;
+    this.iris.visible = false;
+    if (had) this.aperture.start(this.ctx.renderer, from.tex, { delay: 0.1, flare: 0.35, open: 1.5 });
+    else this.aperture.release();
     this.tTitle = had ? 0.9 : 0.35;
     this.shot(SHOTS.intro, true); this.shot(SHOTS.title, false);
     if (this.sound) {
@@ -335,7 +339,7 @@ export default class Thought extends Section {
     const t = this.time, past = t - 30;
     const line = i >= 1 && i <= this.lines.length ? this.lines[i - 1] : null;
     if (instant) {
-      this.resetState(); this.iris.visible = false;
+      this.resetState(); this.iris.visible = false; this.aperture.release();
       this.tTitle = past;
       for (let k = 1; k <= i; k++) this.apply(k, past, false);
       this.dustReset();
@@ -406,7 +410,8 @@ export default class Thought extends Section {
     this.uT.value = t;
     this.uPx.value = this.ctx.size.h * this.ctx.show.pixelRatio / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
 
-    // seam: the iris opens
+    // seam: the aperture opens
+    this.aperture.update(dt, this.post.exposure);
     if (this.iris.visible) {
       const k = ease.silk(clamp((t - this.irisT) / 1.7));
       this.irisU.uR.value = t < this.irisT ? 0 : k * 1.9;

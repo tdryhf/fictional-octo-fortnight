@@ -17,6 +17,7 @@
 // frame shows 1:1; the section's own exit() restores its grade as before.
 import * as THREE from 'three';
 import { HeldFrame } from './frame.js';
+import { INV_ACES } from './stage3d.js';
 
 const BLACK_VS = 'void main(){ gl_Position = vec4(position.xy, 0.9999, 1.0); }';
 const BLACK_FS = 'void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }';
@@ -203,4 +204,118 @@ export class Embers {
     }, (t) => t);
   }
   release() { this.frame.release(); this.points.visible = false; this.black.visible = false; this.u.uK.value = 0; }
+}
+
+/* ---------------------------------------------------------------------------- Aperture (entry) */
+// An ENTRY, not an exit: the previous slide's last frame is cut into eight curved blades, like a
+// camera's aperture. The centre flares, then the blades swing open toward and past the camera,
+// twisting as they go, their cut edges burning gold, and the new scene is behind them.
+//   load():  this.aperture = new Aperture(this.camera, { invAces: true });   // invAces if the scene is ACES-graded
+//   enter(): this.aperture.start(renderer, from.tex)   update(): this.aperture.update(dt, exposure)
+//   setStep(instant)/hurry(): this.aperture.release()
+const AP_VS = /* glsl */`
+attribute vec2 aPolar; attribute float aBlade;
+uniform float uK, uAsp, uN;
+varying vec2 vUv; varying float vEdge; varying float vBack; varying float vR;
+void main(){
+  float r = aPolar.x, th = aPolar.y;
+  vec2 p = vec2(cos(th), sin(th))*r;
+  vUv = vec2(p.x/uAsp + 0.5, p.y + 0.5);
+  float w = 6.28318/uN, c = (aBlade + 0.5)*w;
+  vEdge = min(th - aBlade*w, (aBlade + 1.0)*w - th)*r;            // distance to the blade's cut sides
+  vR = r;
+  // open: each blade swings about a hinge tangent to a circle outside the frame, lifting its tip
+  // toward the camera; the whole aperture twists as it opens
+  float k = uK, open = k*k*(3.0 - 2.0*k);
+  float phi = open*(1.75 + 0.25*sin(aBlade*2.3));
+  float tw = open*0.75;
+  vec2 dir = vec2(cos(c + tw), sin(c + tw));
+  vec2 q = vec2(cos(th + tw), sin(th + tw))*r;
+  float along = dot(q, dir), H = 1.35;
+  vec2 side = q - dir*along;
+  float d = H - along;                                           // distance from the hinge, inward
+  vec3 pos = vec3(dir*(H - d*cos(phi)) + side, d*sin(phi));
+  vBack = step(1.5708, phi)*0.0 + smoothstep(1.2, 2.0, phi);
+  gl_Position = projectionMatrix*modelViewMatrix*vec4(pos, 1.0);
+}`;
+const AP_FS = /* glsl */`
+uniform sampler2D tPrev; uniform float uK, uFlare, uExp, uInv; varying vec2 vUv; varying float vEdge; varying float vBack; varying float vR;
+${INV_ACES}
+void main(){
+  vec3 c = texture2D(tPrev, clamp(vUv, 0.0, 1.0)).rgb;
+  if (uInv > 0.5) c = invAces(c)/uExp;
+  c += vec3(1.0, 0.82, 0.55)*uFlare*exp(-vR*vR*30.0)*1.1;         // the centre flares before it opens
+  float rim = exp(-vEdge*140.0)*smoothstep(0.0, 0.12, uK);
+  c = c*(1.0 - 0.6*vBack)*(1.0 - 0.4*smoothstep(0.1, 0.6, uK)) + vec3(3.0, 2.0, 0.9)*rim*(1.0 - smoothstep(0.7, 1.0, uK));
+  float a = 1.0 - smoothstep(0.86, 1.0, uK);
+  gl_FragColor = vec4(c*a, a);
+}`;
+function copier() {
+  let rt = null, scene, cam, mat;
+  return (renderer, tex) => {
+    const img = tex.image || {}; const w = img.width || 1920, h = img.height || 1080;
+    if (!rt || rt.width !== w || rt.height !== h) {
+      rt?.dispose();
+      rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+      scene = new THREE.Scene(); cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      mat = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
+        vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
+        fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor=texture2D(t,vUv); }' });
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); q.frustumCulled = false; scene.add(q);
+    }
+    mat.uniforms.t.value = tex;
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(prev);
+    return rt.texture;
+  };
+}
+export class Aperture {
+  constructor(camera, { blades = 8, rings = 28, segs = 18, invAces = false, D = 4, renderOrder = 1000 } = {}) {
+    this.camera = camera; this.D = D; this.copy = copier();
+    const pol = [], bl = [], idx = []; const R = 1.3;
+    for (let b = 0; b < blades; b++) {
+      const base = pol.length / 2;
+      for (let i = 0; i <= rings; i++) for (let j = 0; j <= segs; j++) {
+        pol.push(R * Math.pow(i / rings, 1.15), (b + j / segs) * Math.PI * 2 / blades); bl.push(b);
+      }
+      for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
+        const a = base + i * (segs + 1) + j, c = a + segs + 1;
+        idx.push(a, c, a + 1, a + 1, c, c + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pol.length / 2 * 3), 3));
+    g.setAttribute('aPolar', new THREE.BufferAttribute(new Float32Array(pol), 2));
+    g.setAttribute('aBlade', new THREE.BufferAttribute(new Float32Array(bl), 1));
+    g.setIndex(idx);
+    this.u = { tPrev: { value: null }, uK: { value: 0 }, uFlare: { value: 0 }, uAsp: { value: 16 / 9 }, uN: { value: blades }, uExp: { value: 1 }, uInv: { value: invAces ? 1 : 0 } };
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: AP_VS, fragmentShader: AP_FS, side: THREE.DoubleSide,
+      transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = renderOrder; this.mesh.visible = false;
+    camera.add(this.mesh);
+    this.t = 0; this.active = false;
+  }
+  start(renderer, tex, { delay = 0.1, flare = 0.35, open = 1.5 } = {}) {
+    if (!tex) { this.release(); return false; }
+    this.u.tPrev.value = this.copy(renderer, tex);
+    this.t = -delay; this.flare = flare; this.open = open; this.active = true; this.mesh.visible = true;
+    this.u.uK.value = 0; this.u.uFlare.value = 0; this.fit();
+    return true;
+  }
+  fit() {
+    const c = this.camera, h = 2 * this.D * Math.tan(THREE.MathUtils.degToRad(c.fov / 2));
+    this.mesh.position.set(0, 0, -this.D); this.mesh.scale.setScalar(h * 1.002); this.u.uAsp.value = c.aspect;
+  }
+  /** dt in seconds; exposure: the section's post exposure (used with invAces). Returns true while running. */
+  update(dt, exposure = 1) {
+    if (!this.active) return false;
+    this.t += dt; this.fit(); this.u.uExp.value = exposure;
+    const f = Math.max(0, Math.min(1, this.t / this.flare));
+    this.u.uFlare.value = f * f;
+    const k = Math.max(0, Math.min(1, (this.t - this.flare * 0.7) / this.open));
+    this.u.uK.value = k;
+    if (k >= 1) this.release();
+    return true;
+  }
+  release() { this.active = false; this.mesh.visible = false; }
 }
