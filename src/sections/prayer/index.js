@@ -255,7 +255,7 @@ export default class Prayer extends Section {
     return [
       { dawn: 0.75, spread: 0.32, sun: 1.0, elev: 0.5 },
       { dawn: 0.85, spread: 0.45, sun: 0.9, elev: 0.55 },
-      { dawn: 1.0, spread: 0.62, sun: 0.55, elev: 0.5 },   // the closing line sits just above the sun: core dimmed and kept low
+      { dawn: 1.0, spread: 0.62, sun: 0.45, elev: 0.5 },   // the closing line sits just above the sun: core dimmed and kept low
     ][step];
   }
 
