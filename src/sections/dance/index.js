@@ -55,7 +55,7 @@ void main(){
 
 // LED floor: tiles light outward from the centre as far as the spectrum reaches; each beat sends a ring.
 const FLOOR_FS = /* glsl */`
-uniform sampler2D tBars; uniform float uT, uHue, uOn, uRing, uLight;
+uniform sampler2D tBars; uniform float uT, uHue, uOn, uRing, uLight; uniform vec2 uFeet[5];
 varying vec2 vUv; varying vec3 vW; ${PAL}
 float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 void main(){
@@ -74,6 +74,10 @@ void main(){
   vec3 col = hot * k * exp(-r * 0.07) + vec3(0.006, 0.004, 0.012);
   // a soft hot spot under the dancers so their feet sit on something
   col += vec3(1.0, 0.88, 0.74) * 0.11 * exp(-dot(p, p) * 0.025) * uLight;
+  // soft contact shadows, so each dancer stands on the floor rather than over it
+  float sh = 0.0;
+  for (int i = 0; i < 5; i++) { vec2 q = (vW.xz - uFeet[i]) * vec2(1.0, 1.6); sh += exp(-dot(q, q) * 1.5); }
+  col *= 1.0 - 0.7 * clamp(sh, 0.0, 1.0);
   gl_FragColor = vec4(col * uLight, 1.0);
 }`;
 
@@ -121,9 +125,26 @@ export default class Dance extends Section {
     this.barTex.magFilter = this.barTex.minFilter = THREE.LinearFilter; this.barTex.needsUpdate = true;
 
     // floor
-    this.floorU = { tBars: { value: this.barTex }, uT: { value: 0 }, uHue: { value: 0 }, uOn: { value: 0 }, uRing: { value: 9 }, uLight: { value: 1 } };
+    this.floorU = { tBars: { value: this.barTex }, uT: { value: 0 }, uHue: { value: 0 }, uOn: { value: 0 }, uRing: { value: 9 }, uLight: { value: 1 },
+      uFeet: { value: FORMATION.map(([x, z]) => new THREE.Vector2(x, z)) } };
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.ShaderMaterial({ uniforms: this.floorU, vertexShader: VS, fragmentShader: FLOOR_FS }));
     floor.rotation.x = -Math.PI / 2; S.add(floor);
+
+    // the back of the stage: a far, dark pleated drape with faint warm pools under the rig, for depth
+    this.wallU = { uI: { value: 0 }, uLight: { value: 1 } };
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(140, 60), new THREE.ShaderMaterial({
+      uniforms: this.wallU, vertexShader: VS, depthWrite: false,
+      fragmentShader: /* glsl */`uniform float uI, uLight; varying vec2 vUv; varying vec3 vW;
+        void main(){
+          float pleat = 0.72 + 0.28 * pow(abs(sin(vW.x * 0.9)), 1.5) + 0.06 * sin(vW.x * 3.1);
+          float pools = 0.0;
+          for (int i = 0; i < 4; i++) { float x = (float(i) - 1.5) * 13.0; pools += exp(-pow((vW.x - x) / 4.2, 2.0)); }
+          float down = smoothstep(32.0, 4.0, vW.y);
+          vec3 c = vec3(0.010, 0.008, 0.016) * pleat * down;
+          c += vec3(1.0, 0.82, 0.62) * pools * pleat * down * smoothstep(0.0, 18.0, vW.y) * 0.06 * uI;
+          gl_FragColor = vec4(c * uLight, 1.0); }`,
+    }));
+    wall.position.set(0, 20, -34); wall.renderOrder = -2; S.add(wall);
 
     // the dancers
     this.dancers = FORMATION.map(([x, z], i) => {
@@ -311,6 +332,7 @@ export default class Dance extends Section {
     const F = this.floorU; F.uT.value = t; F.uHue.value = this.hue; F.uOn.value = Math.max(this.onAmt, clamp((t - this.t0 - 0.6) / 1.2) * 0.35);
     F.uRing.value = this.ring; F.uLight.value = this.light;
     const beamOn = clamp((t - this.t0 - 0.9) / 1.5) * this.light;
+    this.wallU.uI.value = beamOn * (0.6 + 0.4 * this.onAmt); this.wallU.uLight.value = this.light;
     this.beams.forEach((b, i) => {
       const sw = D.playing ? Math.sin(this.clock * Math.PI * 0.5 + b.ph) : Math.sin(t * 0.4 + b.ph) * 0.5;
       b.m.rotation.set(-0.32, 0, sw * 0.42 + (i - (N_BEAM - 1) / 2) * 0.05);

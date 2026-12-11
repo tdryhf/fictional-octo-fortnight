@@ -178,8 +178,17 @@ export function makeSky() {
         vec2 jit = vec2(hash(id+3.1), hash(id+7.7))*0.6 + 0.2;
         float st = step(0.986, h) * smoothstep(0.09, 0.0, length(fract(g)-jit)) * (0.6 + 0.4*sin(uTime*(1.0+h*3.0) + h*40.0));
         c += vec3(0.85, 0.88, 1.0) * st * smoothstep(0.1, 0.45, y) * 0.5;
+        // a thin new moon high on the right, clear of the words, with a faint halo (the lake mirrors it)
+        vec3 md = normalize(vec3(0.47, 0.31, -0.83));
+        float ma = length(d - md);
+        float disc = smoothstep(0.0165, 0.0145, ma);
+        float shade = smoothstep(0.0145, 0.0165, length(d - md - vec3(-0.0055, 0.0042, 0.0)));
+        c += vec3(1.0, 0.93, 0.8) * disc * shade * 0.9;
+        c += vec3(0.55, 0.5, 0.6) * exp(-ma*ma/0.0035) * 0.03;
         return c;
       }
+      // a nearer, darker ridge that rises at both sides and frames the lake: a second layer of depth
+      float ridge2(float az){ return -0.006 + 0.15*fbm(vec2(az*2.3, 5.3)) * smoothstep(0.28, 0.9, abs(az)); }
       float ridge(float az){ return 0.006 + 0.016*fbm(vec2(az*1.6, 1.7)) * smoothstep(1.6, 0.3, abs(az)) + 0.003*noise(vec2(az*30.0, 0.0)); }
       void main(){
         vec3 d = normalize(vD);
@@ -191,6 +200,9 @@ export function makeSky() {
           c = sky(d);
           float hm = smoothstep(rh + 0.0015, rh - 0.0015, d.y);
           c = mix(c, hills * (1.0 + 0.6*smoothstep(rh, rh*0.2, d.y)*0.0), hm);
+          float r2 = ridge2(az);
+          c += vec3(0.95, 0.42, 0.14) * exp(-pow((d.y - r2) / 0.0022, 2.0)) * 0.025 * exp(-az*az*1.5);
+          c = mix(c, vec3(0.0025, 0.0025, 0.006), smoothstep(r2 + 0.0015, r2 - 0.0015, d.y));
         } else {
           // the lake: plane coords for ripples, mirror the sky and hills, fresnel
           vec2 pc = d.xz / -d.y;
@@ -199,10 +211,14 @@ export function makeSky() {
           vec3 rc = sky(r);
           float hm = smoothstep(rh + 0.002, rh - 0.002, r.y);
           rc = mix(rc, hills*0.8, hm);
+          rc = mix(rc, vec3(0.002, 0.002, 0.005), smoothstep(ridge2(az) + 0.002, ridge2(az) - 0.002, r.y));
           float fres = mix(0.85, 0.28, smoothstep(0.0, 0.5, -d.y));
           c = rc * fres;
           c += vec3(1.0,0.6,0.3) * smoothstep(0.004, 0.0, abs(rip)) * exp(-pow(az*1.6,2.0)) * smoothstep(0.25, 0.0, -d.y) * 0.03;
         }
+        // low mist lying on the water at the far shore, drifting very slowly
+        float mist = exp(-abs(d.y) / 0.022) * (0.55 + 0.45 * fbm(vec2(az*3.2 + uTime*0.008, d.y*30.0)));
+        c = mix(c, vec3(0.075, 0.05, 0.06), mist * 0.22);
         c = mix(vec3(0.0), c, uAmt);
         c = mix(c, vec3(0.01,0.012,0.03) + c*0.05, uNight);
         gl_FragColor = vec4(c, 1.0);

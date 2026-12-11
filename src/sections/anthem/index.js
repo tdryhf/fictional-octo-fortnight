@@ -32,15 +32,32 @@ export default class Anthem extends Section {
 
     // a deep, warm-dark backdrop with a soft pool of light behind the flag. Seam 8: it starts as the
     // thank you sky's deep navy (about #060713) and warms over the first two seconds, as the spokes form
-    this.bgU = { uAspect: { value: this.aspect }, uCy: { value: FLAG.cy * 2 }, uAmt: { value: 1 }, uWarm: { value: 1 } };
+    // Graphic layers, all still once the flag is still: 24 faint gold rays from behind the flag (an echo of
+    // the chakra's spokes), two hairline rings, and a soft shadow that lifts the cloth off the wall.
+    this.bgU = { uAspect: { value: this.aspect }, uCy: { value: FLAG.cy * 2 }, uAmt: { value: 1 }, uWarm: { value: 1 },
+      uRays: { value: 1 }, uShadow: { value: 1 } };
     const bg = screenQuad(new THREE.ShaderMaterial({
       uniforms: this.bgU, depthWrite: false, depthTest: false,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `uniform float uAspect, uCy, uAmt, uWarm; varying vec2 vUv;
+      fragmentShader: `uniform float uAspect, uCy, uAmt, uWarm, uRays, uShadow; varying vec2 vUv;
+        float box(vec2 q, vec2 b){ vec2 d = abs(q) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
         void main(){ vec2 p = (vUv - 0.5) * 2.0; p.x *= uAspect; p.y -= uCy;
           float d = length(p * vec2(0.62, 1.0));
           vec3 navy = vec3(0.0019, 0.0022, 0.0068);
           vec3 c = mix(navy, vec3(0.0075, 0.0062, 0.0055), uWarm) + vec3(0.03, 0.024, 0.02) * exp(-d*d*1.6) * uAmt * uWarm;
+          // rays: 24, soft-edged, strongest just outside the flag and gone well before the screen edge
+          float r = length(p), a = atan(p.y, p.x);
+          float ray = pow(abs(cos(a * 12.0)), 18.0);
+          float fall = smoothstep(0.55, 0.95, r) * exp(-r * 1.25);
+          vec3 gold = vec3(1.0, 0.74, 0.40);
+          c += gold * ray * fall * 0.022 * uRays;
+          // two hairline rings, a whisper of the chakra's rim
+          float ring = exp(-pow((r - 1.08) / 0.0035, 2.0)) * 0.55 + exp(-pow((r - 1.30) / 0.0025, 2.0)) * 0.35;
+          c += gold * ring * 0.016 * uRays * smoothstep(1.8, 0.9, abs(p.x));
+          // the flag's soft shadow, offset down and right, growing with the cloth as it unfurls
+          float w = 0.75 * uShadow;
+          float sd = box(p - vec2(-0.75 + w + 0.035, -0.05), vec2(w, 0.5));
+          c *= 1.0 - 0.55 * uShadow * (1.0 - smoothstep(-0.02, 0.16, sd));
           gl_FragColor = vec4(c, 1.0); }`,
     }));
     bg.renderOrder = -10;
@@ -120,6 +137,8 @@ export default class Anthem extends Section {
     G.uTime.value = t;
     // 2.0–4.0  the tricolour unfurls from the hoist, waving; the wave dies away by 5.0
     F.uUnfurl.value = ease.glide(invLerp(2.0, 4.0, e));
+    this.bgU.uShadow.value = F.uUnfurl.value;
+    this.bgU.uRays.value = ease.glide(invLerp(2.4, 4.8, e));
     F.uWave.value = invLerp(1.8, 2.4, e) * (1 - ease.glide(invLerp(3.6, 5.0, e)));
     // the cloth's clock stops with the wave, so the settled flag is perfectly still
     if (F.uWave.value > 0) F.uTime.value = t;
