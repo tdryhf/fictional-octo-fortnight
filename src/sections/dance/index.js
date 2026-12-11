@@ -214,7 +214,7 @@ export default class Dance extends Section {
   enter(from) {
     this.el.style.display = '';
     this.el.classList.remove('dn-out');
-    this.leaving = false; this.lift = 0; this.light = 1; this.dropT = Infinity; this.clock = 0; this.ring = 9;
+    this.leaving = false; this.lift = 0; this.light = 1; this.dropT = Infinity; this.clock = 0; this.ring = 9; this.countT = null;
     this.ctx.audio.bus('dance-fx').gain.value = 1;
     const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'explode', origin: [0.5, 0.42], dur: 1.3 });
     this.t0 = had ? 0.55 : 0.15;      // the first letter lands this long after enter
@@ -235,11 +235,23 @@ export default class Dance extends Section {
     this.t0 = Math.min(this.t0, this.time - 4); this.landed = this.letters.length; this.deck.show(true);
   }
   hurry() {
+    if (this.countT != null) { this.fire(); return true; }   // a click during the count-in goes straight to the drop
     if (this.step === 0 && this.time < this.t0 + 0.16 * this.letters.length + 0.8) { this.settle(); return true; }
     return false;
   }
   drop() {
     if (this.time < this.t0 + 1) this.settle();
+    if (this.countT != null) return;
+    // the count-in: four claps on the beat, "5, 6, 7, 8", the floor and the dancers marking each one,
+    // then the track comes in on the next downbeat
+    if (this.sound && !this.deck.playing) {
+      this.countT = this.time; this.countN = 0;   // each clap fires from update(), so a skip leaves none behind
+      return;
+    }
+    this.fire();
+  }
+  fire() {
+    this.countT = null;
     this.dropT = this.time; this.ring = 0; this.punch = 1;
     if (this.sound) { this.cine.impact(0, 1.4); this.padStop?.(1.5); this.padStop = null; }
     if (!this.deck.playing) this.deck.play();
@@ -254,8 +266,17 @@ export default class Dance extends Section {
     this.barTex.needsUpdate = true;
 
     // beat clock for the choreography: follows the track when one plays, else a steady count
-    if (D.playing) this.clock += dt * this.bpm / 60;
-    const beatN = Math.floor(this.clock) + 1, bp = D.playing ? this.clock % 1 : 1;
+    if (this.countT != null) {
+      const c = (this.time - this.countT) * this.bpm / 60;
+      if (c >= 4) this.fire();
+      else if (Math.floor(c) >= this.countN) {
+        const k = this.countN = Math.floor(c) + 1;
+        this.cine.clap(0, k === 4 ? 0.62 : 0.5, [-0.25, 0.25, -0.12, 0.12][k - 1]);
+        this.ring = 0; this.kick = 0.7;
+      }
+    }
+    if (D.playing || this.countT != null) this.clock += dt * this.bpm / 60;
+    const beatN = Math.floor(this.clock) + 1, bp = (D.playing || this.countT != null) ? this.clock % 1 : 1;
     const beatHit = D.playing ? Math.pow(1 - (this.clock % 1), 5) : 0;
     if (D.beatCount !== this.beatSeen) { this.beatSeen = D.beatCount; if (D.playing) { this.ring = 0; this.kick = 1; } }
     this.ring += dt; this.kick *= Math.exp(-dt * 5); this.punch *= Math.exp(-dt * 3);
@@ -337,6 +358,7 @@ export default class Dance extends Section {
   }
 
   exit() {
+    this.countT = null;
     this.deck.stop(0.6); this.deck.show(false);
     this.padStop?.(0.6); this.padStop = null;
     if (this.sound) this.ctx.audio.fade('dance-fx', 0, 0.8);
