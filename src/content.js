@@ -10,15 +10,9 @@ export const content = {
     kicker: 'Class 8I Assembly',
     title: 'Morning Prayer',
     instruction: 'Please stand, fold your hands and close your eyes',
-    lines: [
-      'Thank you for this new morning,',
-      'for our teachers, families and friends.',
-      'Give us open minds to see each other clearly,',
-      'kind hearts to treat everyone as equal,',
-      'and the courage to be who we truly are.',
-      'Help us learn well and do good today.',
-    ],
-    closing: 'Let us all say together: Peace be with all.',
+    // no prayer words on screen (11 Dec, Deepti): the class says the prayer; the slide holds the title and the sunrise
+    lines: [],
+    closing: '',
   },
 
   // THOUGHT OF THE DAY (English only). PLACEHOLDER paragraph: replace `paragraph` with the real one when it arrives;

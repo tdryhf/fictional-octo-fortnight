@@ -38,7 +38,7 @@ export default class Prayer extends Section {
 
   constructor(ctx) {
     super(ctx);
-    this.steps = 3;
+    this.steps = ((ctx.content.prayer || {}).lines || []).length ? 3 : 1;   // no prayer words: one step (title + please stand)
     this.base = { bloom: 0.48, bloomRadius: 0.6, bloomThreshold: 0.8, toneMap: 1, vignette: 0.24, grain: 0.022, exposure: 1 };
     this.post = { ...this.base };
     this.sfx = new Sfx(ctx, 'prayer');
