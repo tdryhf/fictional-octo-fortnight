@@ -15,9 +15,14 @@
 (function () {
   'use strict';
   var STILLS = window.STILLS || { list: [] };
-  var LIST = STILLS.list || [];
+  // Every URL carries the build, so a browser that opened an older show never shows its cached stills.
+  var BUILD = (document.querySelector('meta[name=build]') || {}).content || STILLS.build || '';
+  var V = BUILD ? '?v=' + encodeURIComponent(BUILD) : '';
+  var LIST = (STILLS.list || []).map(function (e) {
+    var c = {}; for (var k in e) c[k] = e[k]; if (c.src && V) c.src = c.src + V; return c;
+  });
   // Videos the stills player plays in place of a still (they are the real content of these slides).
-  var VIDEOS = { title: { src: 'media/title/title-shadow.mp4', loop: true }, film: { src: 'media/film/film-hd.mp4', loop: false } };
+  var VIDEOS = { title: { src: 'media/title/title-shadow.mp4' + V, loop: true }, film: { src: 'media/film/film-hd.mp4' + V, loop: false } };
   var INK = '#0b0907';
   var css =
     'html,body{background:' + INK + ';}' +

@@ -35,7 +35,10 @@ export default defineConfig(() => {
     }, {
       name: 'build-tag',
       transformIndexHtml: (html) => html
-        .replace('</head>', `  <meta name="build" content="${build}" />\n</head>`)
+        .replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n<meta name="build" content="${build}" />`)
+        // the safety net and its stills list carry the build too, so an old cached copy is never used
+        .replace('src="./stills/manifest.js"', `src="./stills/manifest.js?v=${build}"`)
+        .replace('src="./safety/net.js"', `src="./safety/net.js?v=${build}"`)
         .replace('<div id="start">', `<div id="start">\n    <div class="build-tag" title="GitHub commit this page was built from">build ${build}</div>`),
     }],
   };

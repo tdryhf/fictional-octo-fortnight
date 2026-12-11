@@ -146,7 +146,7 @@ const tests = {
     const c = await state(page);
     check('S turns the stills player on', a.mode === 'stills' && a.stageOn, a);
     check('stills player steps with the arrow keys', b.stageSrc && b.stageSrc !== a.stageSrc, b);
-    const id = b.stageSrc.split('-').slice(1, -1).join('-'), step = +b.stageSrc.split('-').pop().replace('.jpg', '');
+    const sname = b.stageSrc.split('?')[0]; const id = sname.split('-').slice(1, -1).join('-'), step = +sname.split('-').pop().replace('.jpg', '');
     check('S again returns to the live show at the same slide and step', c.mode === 'live' && !c.stageOn && c.pos.id === id && c.pos.step === step, { c, id, step });
     await browser.close();
   },
