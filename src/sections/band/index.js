@@ -3,7 +3,7 @@
 // A dark concert stage. "THE BAND" rises letter by letter across the top under "CLASS 8I PRESENTS";
 // then, one at a time, each piece of gear rides up out of the stage on its lift as its spotlight
 // snaps on: the drum kit on its riser, the guitar, the bass, the two amp stacks, and last the vocal
-// mic, front and centre. A small caption under each names it. The play deck sits bottom-right.
+// mic, front and centre. A caption names each (DRUMS above the kit, the rest on the floor in front). The play deck sits bottom-right.
 //
 // Steps: 0  the stage builds itself (above), the play deck appears once everything has landed
 //        1  THE DROP: the track starts (if it is not already playing), the spots take on each
@@ -431,8 +431,12 @@ export default class Band extends Section {
     // ---- DOM: kicker over the title, captions under the gear ----
     const cam = this.camera; cam.updateMatrixWorld();
     this.kicker.classList.toggle('on', t > this.t0 + 0.25 && !this.leaving);
-    this.placeDom(this.kicker, 0, TITLE_Y + LETTER_H * 0.5 * this.titleK + 0.75, TITLE_Z);
-    for (const r of this.rig) if (r.labEl) this.placeDom(r.labEl, r.x, 0.02 + (r.key === 'drums' ? 0.7 : 0), r.pos[2] + (r.key === 'drums' ? 1.9 : 0.85));
+    this.placeDom(this.kicker, 0, TITLE_Y + LETTER_H * 0.5 * this.titleK + 0.95, TITLE_Z);
+    // DRUMS sits above the kit (clear of the riser and the mic stand); the others sit on the floor in front
+    for (const r of this.rig) if (r.labEl) {
+      if (r.key === 'drums') this.placeDom(r.labEl, r.x, 4.75, r.pos[2]);
+      else this.placeDom(r.labEl, r.x, 0.02, r.pos[2] + 0.85);
+    }
     this.el.classList.toggle('bd-live', live > 0.5);
     if (t > this.gearT + 1.75 + RISE + 0.2 && !this.deckShown && !this.leaving) { this.deckShown = true; this.deck.show(true); }
 

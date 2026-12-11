@@ -5,21 +5,22 @@
 [data-section="band"] .bd-lab { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; will-change: transform; }
 
 [data-section="band"] .bd-kicker { font-family: var(--mono); font-weight: 700; text-transform: uppercase;
-  font-size: clamp(11px, 1.55vh, 20px); letter-spacing: 1.1em; padding-left: 1.1em; color: #ffd9bf;
-  text-shadow: 0 0 1.2vh rgba(255, 110, 60, .55); opacity: 0; transition: opacity 1s var(--silk), letter-spacing 1.6s var(--silk); }
-[data-section="band"] .bd-kicker.on { opacity: .9; letter-spacing: .62em; padding-left: .62em; }
+  font-size: clamp(14px, 2.6vh, 34px); letter-spacing: 1.1em; padding-left: 1.1em; color: #fff0e2;
+  text-shadow: 0 0 .5vh rgba(0, 0, 0, .9), 0 0 1.6vh rgba(255, 110, 60, .55); opacity: 0; transition: opacity 1s var(--silk), letter-spacing 1.6s var(--silk); }
+[data-section="band"] .bd-kicker.on { opacity: 1; letter-spacing: .5em; padding-left: .5em; }
 
 [data-section="band"] .bd-lab { display: flex; flex-direction: column; align-items: center; gap: .9vh; opacity: 0;
   transition: opacity .8s var(--silk); }
 [data-section="band"] .bd-lab i { display: block; width: 0; height: 1px; background: linear-gradient(90deg, transparent, #ffb48a, transparent);
   transition: width 1s var(--silk); }
-[data-section="band"] .bd-lab span { font-family: var(--mono); font-weight: 400; text-transform: uppercase; font-size: clamp(10px, 1.35vh, 17px);
-  letter-spacing: .5em; padding-left: .5em; color: #f2e4d8; text-shadow: 0 0 .8vh rgba(0, 0, 0, .9); transform: translateY(.6vh);
+[data-section="band"] .bd-lab span { font-family: var(--mono); text-transform: uppercase; font-size: clamp(13px, 2.5vh, 32px);
+  font-weight: 700; letter-spacing: .38em; padding-left: .38em; color: #fff4ea;
+  text-shadow: 0 0 .4vh rgba(0, 0, 0, 1), 0 0 1.4vh rgba(0, 0, 0, .9); transform: translateY(.6vh);
   transition: transform 1s var(--silk); }
-[data-section="band"] .bd-lab.on { opacity: .85; }
-[data-section="band"] .bd-lab.on i { width: 7vh; }
+[data-section="band"] .bd-lab.on { opacity: 1; }
+[data-section="band"] .bd-lab.on i { width: 9vh; }
 [data-section="band"] .bd-lab.on span { transform: none; }
-[data-section="band"].bd-live .bd-lab.on { opacity: .5; }
+[data-section="band"].bd-live .bd-lab.on { opacity: .8; }
 
 [data-section="band"] .trk { left: auto; right: 1.2vw; bottom: 1.2vh; gap: 1vh; transform: translate(0, 4vh) scale(.6); transform-origin: 100% 100%; }
 [data-section="band"] .trk.trk-in { transform: translate(0, 0) scale(.6); }
