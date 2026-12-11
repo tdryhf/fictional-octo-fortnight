@@ -1,0 +1,42 @@
+/* Thought of the Day, "Light line" (quote.js). Type is set like a film title: big, calm, high contrast.
+   Never bloomed; a soft shadow keeps it clear over the light field from the back of the hall.
+   Every moving value is written by quote.js from the show clock (deterministic screenshots), so
+   there are no CSS transitions on the words. */
+.qd { position: absolute; inset: 0; pointer-events: none; color: #f6efe2; }
+
+/* ---- step 0: the title card */
+.qd-cover { position: absolute; left: 0; right: 0; top: 37vh; text-align: center; }
+.qd-ck { font: 700 1.9vh var(--mono); letter-spacing: .5em; padding-left: .5em; text-transform: uppercase; color: var(--bronze-hi, #e9c48a);
+  margin-bottom: 2.2vh; opacity: 0; }
+.qd-t1 { font: 900 17vh/0.95 var(--serif); letter-spacing: -.01em; color: #fbf4e6; text-shadow: 0 .6vh 3vh rgba(0, 0, 0, .55); }
+.qd-t2 { margin-top: 1.6vh; font: italic 400 7.6vh/1.1 var(--serif-2); color: var(--dawn, #ffd59a); text-shadow: 0 .4vh 2vh rgba(0, 0, 0, .6); }
+.qd-l { display: inline-block; overflow: hidden; vertical-align: top; padding: .04em .02em .16em; margin: -.04em -.02em -.16em; }
+.qd-li { display: inline-block; transform: translate3d(0, 105%, 0); will-change: transform; }
+
+/* ---- the running header on quote pages */
+.qd-head { position: absolute; top: 7vh; left: 0; right: 0; text-align: center; font: 700 1.9vh var(--mono); letter-spacing: .42em;
+  padding-left: .42em; text-transform: uppercase; color: var(--bronze-hi, #e9c48a); opacity: 0; }
+.qd-head::after { content: ''; display: block; width: 5vh; height: 1px; margin: 1.6vh auto 0; background: currentColor; opacity: .55; }
+
+/* ---- the quote */
+.qd-body { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-38%); display: flex; flex-direction: column; align-items: center; }
+.qd-quote { margin: 0; max-width: 80vw; padding: 0 2vw; text-align: center; text-wrap: balance;
+  font-family: var(--serif); font-weight: 500; font-size: 6vh; line-height: 1.24; letter-spacing: -.005em; color: #f8f2e6;
+  text-shadow: 0 .3vh 1.6vh rgba(0, 0, 0, .7), 0 0 5vh rgba(0, 0, 0, .45); }
+.qd-w { display: inline-block; overflow: hidden; vertical-align: top; padding: .06em .05em .18em; margin: -.06em -.05em -.18em; }
+.qd-wi { display: inline-block; transform: translate3d(0, 108%, 0); opacity: 0; will-change: transform, opacity; }
+.qd-w.em .qd-wi { font-style: italic; color: var(--dawn, #ffd59a); }
+
+/* ---- the credit */
+.qd-by { margin-top: 4.6vh; text-align: center; visibility: hidden; }
+.qd-rule { display: block; width: 9vh; height: 2px; margin: 0 auto 2.4vh; transform: scaleX(0);
+  background: linear-gradient(90deg, rgba(255, 213, 154, 0), #ffd59a 30%, #fff4e0 50%, #ffd59a 70%, rgba(255, 213, 154, 0));
+  box-shadow: 0 0 1.4vh rgba(255, 200, 130, .55); }
+.qd-name { font: 500 3.3vh var(--sans); letter-spacing: .24em; padding-left: .24em; text-transform: uppercase; color: #f3dcae; opacity: 0;
+  text-shadow: 0 .2vh 1.2vh rgba(0, 0, 0, .85); }
+.qd-role { margin-top: 1.1vh; font: italic 400 3.2vh var(--serif-2); color: #e8dcc6; opacity: 0; text-shadow: 0 .2vh 1vh rgba(0, 0, 0, .85); }
+
+/* ---- page counter (only when the quote runs to more than one page) */
+.qd-count { position: absolute; right: 4.5vw; bottom: 5.5vh; font: 400 1.9vh var(--mono); letter-spacing: .3em; color: #e9dfcc; opacity: 0; }
+
+.qd.out .qd-cover, .qd.out .qd-head, .qd.out .qd-body, .qd.out .qd-count { opacity: 0 !important; transition: opacity .35s ease-in; }
