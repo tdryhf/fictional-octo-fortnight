@@ -69,10 +69,10 @@ void main(){
   float twinkle = step(0.93, h(c + floor(uT * 4.0))) * 0.35 * uOn;
   float ang = atan(p.y, p.x) / 6.2831;
   vec3 hot = pal(r * 0.035 + ang * 0.5 + uHue);
-  float k = (0.05 + lit * 0.45 + ring * 0.7 + twinkle * 0.6) * tile;
+  float k = (0.04 + lit * 0.3 + ring * 0.4 + twinkle * 0.3) * tile;
   vec3 col = hot * k * exp(-r * 0.07) + vec3(0.006, 0.004, 0.012);
   // a soft hot spot under the dancers so their feet sit on something
-  col += vec3(1.0, 0.75, 0.9) * 0.05 * exp(-dot(p, p) * 0.02) * uLight;
+  col += vec3(1.0, 0.88, 0.74) * 0.11 * exp(-dot(p, p) * 0.025) * uLight;
   gl_FragColor = vec4(col * uLight, 1.0);
 }`;
 
@@ -109,7 +109,7 @@ export default class Dance extends Section {
     this.scene.fog = new THREE.FogExp2(0x020106, 0.018);
     this.light = 1; this.hue = 0; this.ring = 9; this.kick = 0; this.punch = 0;
     this.dropT = Infinity; this.leaving = false; this.lift = 0;
-    this.clock = 0; this._v = new THREE.Vector3(); this._look = new THREE.Vector3();
+    this.clock = 0; this._v = new THREE.Vector3(); this._warm = new THREE.Color(1, 0.9, 0.78); this._look = new THREE.Vector3();
   }
 
   async load() {
@@ -290,10 +290,10 @@ export default class Dance extends Section {
     this.beams.forEach((b, i) => {
       const sw = D.playing ? Math.sin(this.clock * Math.PI * 0.5 + b.ph) : Math.sin(t * 0.4 + b.ph) * 0.5;
       b.m.rotation.set(-0.32, 0, sw * 0.42 + (i - (N_BEAM - 1) / 2) * 0.05);
-      b.u.uI.value = beamOn * (0.1 + 0.12 * this.onAmt + 0.12 * this.kick * ((i + beatN) % 2));
-      b.u.uCol.value.set(RIMS[(i + Math.floor(this.clock / 2)) % RIMS.length]);
+      b.u.uI.value = beamOn * (0.07 + 0.07 * this.onAmt + 0.07 * this.kick * ((i + beatN) % 2));
+      b.u.uCol.value.set(RIMS[(i + Math.floor(this.clock / 2)) % RIMS.length]).lerp(this._warm, 0.65);
     });
-    const SU = this.sparkU; SU.uT.value = t; SU.uKick.value = this.kick; SU.uOn.value = beamOn * (0.4 + 0.6 * this.onAmt); SU.uHue.value = this.hue;
+    const SU = this.sparkU; SU.uT.value = t; SU.uKick.value = this.kick; SU.uOn.value = beamOn * (0.2 + 0.3 * this.onAmt); SU.uHue.value = this.hue;
     SU.uPx.value = this.ctx.renderer.getPixelRatio() * this.ctx.size.h / 1080;
 
     // ---- the dancers, all on the same count ----
