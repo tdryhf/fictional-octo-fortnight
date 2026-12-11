@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, ease } from '../../core/util.js';
 import { Shatter } from '../_shared/shatter.js';
+import { Vortex } from '../_shared/exits.js';
 import { TrackDeck } from '../_shared/track.js';
 import { Cine } from '../_shared/cine.js';
 import { makeDrums, makeGuitar, makeMic, makeAmp } from './stage.js';
@@ -201,6 +202,7 @@ export default class Band extends Section {
     }
 
     this.shatter = new Shatter(this.camera);
+    this.vortex = new Vortex(this.camera);         // the exit: the stage is sucked into one star
     this.cine = new Cine(this.ctx.audio, 'band-fx', { wet: 0.36 });
     this.deck = new TrackDeck(this.ctx, this.el, { bus: 'band', sources: c.track || ['media/band/track.mp3'], bpm: c.bpm || 101, theme: 'band' });
     if (!SHOT) await this.deck.load();
@@ -261,6 +263,7 @@ export default class Band extends Section {
     this.el.classList.remove('bd-out', 'bd-kick');
     this.leaving = false; this.out = 0; this.dropT = Infinity; this.kick = 0; this.punch = 0; this.beatSeen = this.deck.beatCount; this.hue = 0;
     this.ctx.audio.bus('band-fx').gain.value = 1;
+    this.vortex.release();
     const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'explode', origin: [0.5, 0.45], dur: 1.2 });
     this.t0 = had ? 0.5 : 0.15;                           // the title starts rising
     this.gearT = this.t0 + 0.9;                           // the first spot snaps on
@@ -441,7 +444,8 @@ export default class Band extends Section {
     this.el.classList.add('bd-out');
     this.deck.stop(1.2);
     if (this.sound) { this.cine.whoosh(0, 1.1, -0.6, 0.8, 0.35); this.padStop?.(0.8); this.padStop = null; }
-    await this.ctx.anim(1.3, (k) => { this.out = k; }, ease.silk);
+    // no dim to black: the whole stage swirls down a funnel into one hot star (Skit 2 takes that star)
+    await this.vortex.play(this, { dur: 1.55, color: '#ff5a3c' });
     return { point: [0.5, 0.5], color: '#ff5a3c' };
   }
 
@@ -450,7 +454,7 @@ export default class Band extends Section {
     this.padStop?.(0.6); this.padStop = null;
     if (this.sound) this.ctx.audio.fade('band-fx', 0, 0.8);
     this.el.style.display = 'none';
-    this.leaving = false; this.out = 0;
+    this.leaving = false; this.out = 0; this.vortex.release();
     Object.assign(this.post, POST);
     this.camera.fov = 40; this.camera.updateProjectionMatrix();
   }

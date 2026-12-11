@@ -1,0 +1,206 @@
+// Exits: 3D outgoing halves of a seam, played from a section's leave(). No fades, no dims.
+// Each one grabs the section's own last frame (DOM excluded, so hide DOM text first), lays it on
+// a live 3D surface hung off the section's camera, puts black behind it, and moves that surface.
+//
+//   Vortex  the whole picture is a rubber sheet that gets sucked into a whirlpool: it swirls,
+//           sinks into a deep funnel (real depth, real perspective) and collapses into one hot
+//           star in the centre. Ends: one bright star, centred, on black. (Band -> Skit 2)
+//   Embers  the picture burns away from its dark parts first; the burning edge glows gold and each
+//           burnt bit lifts off as an ember that rises and drifts through depth toward the camera.
+//           Ends: a sparse field of gold embers drifting up on black. (Dance -> Thank you)
+//
+// Usage (in a section):
+//   load():  this.exitFx = new Vortex(this.camera);         // built in load() so the show warms it up
+//   leave(): await this.exitFx.play(this, { dur: 1.5 });    // then return your state
+//   enter()/exit(): this.exitFx.release();
+// play() sets the section's post to a neutral grade (no tone map, vignette or grain) so the held
+// frame shows 1:1; the section's own exit() restores its grade as before.
+import * as THREE from 'three';
+import { HeldFrame } from './frame.js';
+
+const BLACK_VS = 'void main(){ gl_Position = vec4(position.xy, 0.9999, 1.0); }';
+const BLACK_FS = 'void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }';
+function blackBacking(camera) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    vertexShader: BLACK_VS, fragmentShader: BLACK_FS, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+  m.frustumCulled = false; m.renderOrder = 997; m.visible = false; camera.add(m);
+  return m;
+}
+const NEUTRAL = { toneMap: 0, vignette: 0, grain: 0, exposure: 1, saturation: 1 };
+
+const NOISE = /* glsl */`
+float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.1 + 3.7)*0.3 + vnoise(p*4.3 + 9.1)*0.15; }
+`;
+
+/* ------------------------------------------------------------------------------------ Vortex */
+const VORTEX_VS = /* glsl */`
+uniform float uK, uAspect, uDepth;
+varying vec2 vUv; varying float vSpin; varying float vR;
+void main(){
+  vUv = uv;
+  vec2 p = vec2((uv.x - 0.5)*uAspect, uv.y - 0.5);
+  float r = length(p), k = uK;
+  // the pull starts in the middle and spreads out; the inner ring always leads
+  float lead = clamp(k*1.35 - r*0.5, 0.0, 1.0);
+  float pull = lead*lead*(3.0 - 2.0*lead);
+  // swirl: tighter near the eye (angular speed ~ 1/r), growing all the way in
+  float ang = pull*(1.6 + 2.6/(r + 0.25)) + k*k*3.0;
+  float rr = r*(1.0 - pull*0.97);
+  vec2 q = rr > 0.0 ? mat2(cos(ang), -sin(ang), sin(ang), cos(ang))*p*(rr/max(r, 1e-4)) : p;
+  // the funnel: the sheet sinks away from the camera, deepest where it has been pulled furthest
+  float z = -uDepth*(pull*pull*(0.6 + 0.4/(r + 0.35)) + k*k*k*0.6);
+  // a soft bulge toward the camera at the rim, as if the surface tension lifts before it gives
+  z += 0.35*sin(clamp(lead*3.14159, 0.0, 3.14159))*(1.0 - k);
+  vSpin = pull; vR = rr;
+  vec3 pos = vec3(q.x/uAspect, q.y + 0.5, z);
+  gl_Position = projectionMatrix*modelViewMatrix*vec4(pos, 1.0);
+}`;
+const VORTEX_FS = /* glsl */`
+uniform sampler2D tPrev; uniform float uK, uAspect; uniform vec3 uCol;
+varying vec2 vUv; varying float vSpin; varying float vR;
+void main(){
+  // chromatic smear along the spin: the colours separate as the picture is wound in
+  vec2 c = vUv - 0.5; vec2 t = vec2(-c.y, c.x)*0.035*vSpin;
+  vec3 col = vec3(texture2D(tPrev, vUv + t).r, texture2D(tPrev, vUv).g, texture2D(tPrev, vUv - t).b);
+  // light gathers along the inner turns (the accretion glow) and burns hotter toward the eye
+  float glow = vSpin*vSpin*exp(-vR*3.0);
+  col = col*(1.0 - 0.55*vSpin) + uCol*glow*2.2 + vec3(1.0, 0.9, 0.8)*pow(glow, 3.0)*2.0;
+  float a = 1.0 - smoothstep(0.82, 1.0, uK);
+  gl_FragColor = vec4(col*a, a);
+}`;
+const STAR_FS = /* glsl */`
+uniform float uI, uAspect; uniform vec3 uCol; varying vec2 vUv;
+void main(){
+  vec2 d = (vUv - 0.5)*vec2(uAspect, 1.0); float r = length(d);
+  float core = exp(-r*r*9000.0)*3.5 + exp(-r*70.0)*1.1 + exp(-r*14.0)*0.25;
+  float rays = (exp(-abs(d.y)*900.0)*exp(-abs(d.x)*7.0) + exp(-abs(d.x)*900.0)*exp(-abs(d.y)*9.0)*0.6);
+  vec3 col = (mix(uCol, vec3(1.0), clamp(core*0.5, 0.0, 1.0))*core + uCol*rays*1.4)*uI;
+  gl_FragColor = vec4(col, 0.0);                                  // additive over whatever is behind
+}`;
+
+export class Vortex {
+  constructor(camera, { segments = 128 } = {}) {
+    this.camera = camera;
+    this.black = blackBacking(camera);
+    this.u = { uK: { value: 0 }, uDepth: { value: 7 }, uCol: { value: new THREE.Color('#ff5a3c') } };
+    this.frame = new HeldFrame(camera, VORTEX_FS, this.u, { segments, vertexShader: VORTEX_VS, renderOrder: 998 });
+    this.starU = { uI: { value: 0 }, uCol: this.u.uCol };
+    this.star = new HeldFrame(camera, STAR_FS, this.starU, { renderOrder: 999, D: 3.9 });
+    this.star.pivot.visible = false;
+  }
+  async play(section, { dur = 1.5, color = '#ff5a3c' } = {}) {
+    const ctx = section.ctx;
+    const { tex } = ctx.show.capture();
+    Object.assign(section.post, NEUTRAL);
+    this.u.uCol.value.set(color);
+    this.frame.hold(ctx.renderer, tex);
+    // the star layer needs no picture; hold() only to size it (its shader ignores tPrev)
+    this.star.hold(ctx.renderer, tex);
+    this.black.visible = true;
+    await ctx.anim(dur, (k) => {
+      this.frame.fit(); this.star.fit();
+      this.u.uK.value = k;
+      // the eye ignites as the picture pours in, then holds as the one star the next slide takes
+      this.starU.uI.value = Math.min(1, Math.pow(Math.max(0, (k - 0.25) / 0.6), 1.6));
+    }, (t) => t);
+    this.frame.release();                                           // leave only the star on black
+  }
+  release() { this.frame.release(); this.star.release(); this.black.visible = false; this.u.uK.value = 0; this.starU.uI.value = 0; }
+}
+
+/* ------------------------------------------------------------------------------------ Embers */
+const BURN_FS = /* glsl */`
+uniform sampler2D tPrev; uniform float uK, uAspect; varying vec2 vUv;
+${NOISE}
+float burnAt(vec2 uv, vec3 c){
+  float lum = dot(c, vec3(0.3, 0.59, 0.11));
+  return fbm(uv*vec2(uAspect, 1.0)*5.0)*0.62 + (1.0 - clamp(lum*2.0, 0.0, 1.0))*-0.25 + uv.y*0.25 + 0.12;
+}
+void main(){
+  vec3 c = texture2D(tPrev, vUv).rgb;
+  float b = burnAt(vUv, c), th = uK*1.3 - 0.15;
+  float d = b - th;                                              // < 0: already burnt
+  if (d < 0.0) discard;
+  float edge = 1.0 - smoothstep(0.0, 0.022, d);
+  vec3 ember = mix(vec3(1.0, 0.35, 0.05), vec3(1.0, 0.85, 0.45), edge*edge)*1.7;
+  // the paper chars just ahead of the flame
+  c *= 1.0 - (1.0 - smoothstep(0.0, 0.12, d))*0.75;
+  gl_FragColor = vec4(mix(c, ember, edge), 1.0);
+}`;
+const EMBER_VS = /* glsl */`
+uniform sampler2D tPrev; uniform float uK, uAspect, uPx, uD; uniform vec2 uSize;
+attribute vec4 aRnd;
+varying vec3 vCol; varying float vA;
+${NOISE}
+float burnAt(vec2 uv, vec3 c){
+  float lum = dot(c, vec3(0.3, 0.59, 0.11));
+  return fbm(uv*vec2(uAspect, 1.0)*5.0)*0.62 + (1.0 - clamp(lum*2.0, 0.0, 1.0))*-0.25 + uv.y*0.25 + 0.12;
+}
+void main(){
+  vec2 uv = position.xy;
+  vec3 c = texture2D(tPrev, uv).rgb;
+  float born = (burnAt(uv, c) + 0.15)/1.3;                     // the moment the flame reaches this spot
+  float age = max(0.0, (uK - born)*1.5);
+  float lum = dot(c, vec3(0.3, 0.59, 0.11));
+  // rise with a lazy sway; some drift toward the camera, some fall back into the dark
+  vec3 p = vec3((uv - 0.5)*uSize, -uD);
+  float up = age*age*(0.9 + aRnd.x*1.4) + age*0.25;
+  p.x += sin(age*(2.0 + aRnd.y*3.0) + aRnd.z*6.28)*0.12*age + (aRnd.w - 0.5)*age*0.5;
+  p.y += up;
+  p.z += (aRnd.z - 0.35)*age*2.6;
+  vec4 mv = modelViewMatrix*vec4(p, 1.0);
+  gl_Position = projectionMatrix*mv;
+  float keep = step(0.8, aRnd.x) + step(0.6, lum)*0.6;          // a few embers (and the lights) outlive the rest
+  float life = exp(-age*mix(2.2, 0.28, clamp(keep, 0.0, 1.0)));
+  vA = step(0.0001, age)*life*(0.35 + 0.65*smoothstep(0.0, 0.08, age));
+  vCol = mix(c*1.6, vec3(1.0, 0.72, 0.32)*2.2, smoothstep(0.0, 0.5, age))*(0.7 + 0.6*aRnd.y);
+  gl_PointSize = uPx*(1.4 + aRnd.w*2.6 + 3.0*smoothstep(0.6, 1.0, lum) + 2.5*step(0.8, aRnd.x))*(1.0 + age*0.5)*(uD/max(0.5, -mv.z));
+}`;
+const EMBER_FS = /* glsl */`
+varying vec3 vCol; varying float vA;
+void main(){
+  vec2 d = gl_PointCoord - 0.5; float r = length(d);
+  float a = exp(-r*r*18.0)*vA; if (a < 0.004) discard;
+  gl_FragColor = vec4(vCol*a, 0.0);                              // additive
+}`;
+
+export class Embers {
+  constructor(camera, { cols = 220, rows = 124 } = {}) {
+    this.camera = camera; this.D = 4;
+    this.black = blackBacking(camera);
+    this.u = { uK: { value: 0 } };
+    this.frame = new HeldFrame(camera, BURN_FS, this.u, { renderOrder: 998, D: this.D });
+    const n = cols * rows, pos = new Float32Array(n * 3), rnd = new Float32Array(n * 4);
+    let s = 7; const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+      pos[i * 3] = (x + R()) / cols; pos[i * 3 + 1] = (y + R()) / rows; pos[i * 3 + 2] = 0;
+      rnd.set([R(), R(), R(), R()], i * 4);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4));
+    this.pu = { tPrev: this.frame.u.tPrev, uK: this.u.uK, uAspect: this.frame.u.uAspect, uPx: { value: 1 }, uD: { value: this.D }, uSize: { value: new THREE.Vector2(1, 1) } };
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.pu, vertexShader: EMBER_VS, fragmentShader: EMBER_FS,
+      transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }));
+    this.points.frustumCulled = false; this.points.renderOrder = 999; this.points.visible = false;
+    camera.add(this.points);
+  }
+  async play(section, { dur = 1.6 } = {}) {
+    const ctx = section.ctx;
+    const { tex } = ctx.show.capture();
+    Object.assign(section.post, NEUTRAL);
+    this.frame.hold(ctx.renderer, tex);
+    this.black.visible = true; this.points.visible = true;
+    await ctx.anim(dur, (k) => {
+      this.frame.fit();
+      this.pu.uSize.value.set(this.frame.w, this.frame.h);
+      this.pu.uPx.value = ctx.renderer.getPixelRatio() * ctx.size.h / 1080;
+      this.u.uK.value = k;
+    }, (t) => t);
+  }
+  release() { this.frame.release(); this.points.visible = false; this.black.visible = false; this.u.uK.value = 0; }
+}

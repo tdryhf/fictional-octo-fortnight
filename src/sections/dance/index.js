@@ -12,6 +12,7 @@ import { Section } from '../../core/section.js';
 import { clamp, lerp, smooth, ease } from '../../core/util.js';
 import { makeDancer, LOOKS } from './dancer.js';
 import { Shatter } from '../_shared/shatter.js';
+import { Embers } from '../_shared/exits.js';
 import { TrackDeck } from '../_shared/track.js';
 import { Cine } from '../_shared/cine.js';
 import './dance.css';
@@ -164,6 +165,7 @@ export default class Dance extends Section {
     this.layout();
 
     this.shatter = new Shatter(this.camera);
+    this.embers = new Embers(this.camera);         // the exit: the floor burns away into rising embers
     this.cine = new Cine(this.ctx.audio, 'dance-fx', { wet: 0.34 });
     this.deck = new TrackDeck(this.ctx, this.el, { bus: 'dance', sources: c.track || ['media/dance/track.mp3'], bpm: c.bpm || 112, theme: 'dance' });
     this.bpm = c.bpm || 112;
@@ -216,6 +218,7 @@ export default class Dance extends Section {
     this.el.classList.remove('dn-out');
     this.leaving = false; this.lift = 0; this.light = 1; this.dropT = Infinity; this.clock = 0; this.ring = 9; this.countT = null;
     this.ctx.audio.bus('dance-fx').gain.value = 1;
+    this.embers.release();
     const had = this.shatter.start(this.ctx.renderer, from && from.tex, { mode: 'explode', origin: [0.5, 0.42], dur: 1.3 });
     this.t0 = had ? 0.55 : 0.15;      // the first letter lands this long after enter
     this.landed = 0;
@@ -342,7 +345,6 @@ export default class Dance extends Section {
     this.el.classList.add('dn-out');
     this.deck.stop(1.2);
     if (this.sound) { this.cine.whoosh(0, 1.1, -0.6, 0.8, 0.4); this.padStop?.(0.8); this.padStop = null; }
-    await this.ctx.anim(1.2, (k) => { this.lift = k; this.light = lerp(1, 0.25, k); }, ease.silk);
     // hand the lights over: each dancer's head and hands, then the brightest floor rings
     const spots = [], cam = this.camera; cam.updateMatrixWorld();
     for (const { d } of this.dancers) {
@@ -354,6 +356,9 @@ export default class Dance extends Section {
       this._v.set(Math.cos(a) * r, 0.05, Math.sin(a) * r * 0.6 - 1).project(cam);
       if (Math.abs(this._v.x) < 1.1 && Math.abs(this._v.y) < 1.1) spots.push({ x: this._v.x, y: this._v.y, a: 0.7 });
     }
+    // no dim to black: the picture burns away from the floor up and every burnt bit rises as an ember;
+    // the Thank You lifts its lanterns out of those embers
+    await this.embers.play(this, { dur: 1.7 });
     return { spots };
   }
 
@@ -363,7 +368,7 @@ export default class Dance extends Section {
     this.padStop?.(0.6); this.padStop = null;
     if (this.sound) this.ctx.audio.fade('dance-fx', 0, 0.8);
     this.el.style.display = 'none';
-    this.leaving = false; this.lift = 0; this.light = 1;
+    this.leaving = false; this.lift = 0; this.light = 1; this.embers.release();
     Object.assign(this.post, POST);
     this.camera.fov = 40; this.camera.updateProjectionMatrix();
   }
