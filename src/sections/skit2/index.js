@@ -8,6 +8,9 @@
 //   into a line of light across the screen, and the six rule cards are dealt out of that line onto
 //   a slightly curved wall. "SKIT 2" lands above them, then the split-flap tiles drop in reading
 //   OLD RULES. Warm sepia dark, paper dust in the air, a slow light sweeping over the cards.
+// Graphic layers: shafts of light behind the title, out-of-focus lights far back, a soft shadow
+//   under each card, a hairline under the title and printer's crop marks framing the page. All of
+//   them warm (bronze) before the click and turn magenta and gold after it.
 // Step 1 (the click): THE NEW ROLES WIN. The tiles flip in a ripple to NEW ROLES; card by card a red
 //   OUTDATED stamp slams down and the card turns over (flash, lift) to its new role in magenta and
 //   gold; the room warms from sepia into colour, the dust turns into sparks.
@@ -193,6 +196,49 @@ function backdrop(era) {
   return tex(c);
 }
 
+
+/** A soft vertical shaft of light (for the beams behind the title). */
+function beamTex() {
+  const W = 128, H = 512, c = canvas(W, H), g = c.getContext('2d'), img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dx = (x - W / 2) / (W / 2), v = y / H;
+    const a = Math.exp(-dx * dx * 5) * Math.pow(1 - v, 1.6) * Math.min(1, v * 8);
+    const i = (y * W + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = Math.round(a * 255);
+  }
+  g.putImageData(img, 0, 0);
+  return tex(c);
+}
+/** An out-of-focus light: a soft disc with a slightly brighter rim, like a lens bokeh. */
+function bokehTex() {
+  const S = 128, c = canvas(S, S), g = c.getContext('2d');
+  const grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  grd.addColorStop(0, 'rgba(255,255,255,0.35)'); grd.addColorStop(0.78, 'rgba(255,255,255,0.5)');
+  grd.addColorStop(0.9, 'rgba(255,255,255,0.75)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, S, S);
+  return tex(c);
+}
+/** Printer's crop marks in the four corners and a small kicker: the frame of the "page". */
+function frameTex() {
+  const W = 1920, H = 1080, c = canvas(W, H), g = c.getContext('2d');
+  g.strokeStyle = '#ffffff'; g.lineWidth = 2;
+  const m = 56, L = 54;
+  for (const [x, y, sx, sy] of [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]]) {
+    g.beginPath(); g.moveTo(x, y + sy * L); g.lineTo(x, y); g.lineTo(x + sx * L, y); g.stroke();
+    g.beginPath(); g.arc(x + sx * 18, y + sy * 18, 4, 0, Math.PI * 2); g.stroke();
+  }
+  g.fillStyle = '#ffffff'; g.font = '700 22px "Space Mono"'; g.textBaseline = 'middle';
+  if ('letterSpacing' in g) g.letterSpacing = '6px';
+  g.textAlign = 'left'; g.fillText('CLASS 8I', m + 70, m + 2);
+  g.textAlign = 'right'; g.fillText('SKIT 02', W - m - 70, m + 2);
+  return tex(c);
+}
+/** A soft rectangular shadow for a card. */
+function shadowTex() {
+  const W = 256, H = 160, c = canvas(W, H), g = c.getContext('2d');
+  g.filter = 'blur(14px)'; g.fillStyle = 'rgba(0,0,0,1)'; g.fillRect(34, 30, W - 68, H - 60);
+  return tex(c);
+}
+
 const basic = (map, extra = {}) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, ...extra });
 
 /* ------------------------------------------------------------ the section */
@@ -300,6 +346,37 @@ export default class Skit2 extends Section {
       transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     this.star.renderOrder = 950; this.star.visible = false;
     this.camera.add(this.star);
+
+    // GRAPHIC LAYERS ------------------------------------------------------------------
+    // light shafts falling behind the title, swaying very slowly
+    const beamT = beamTex();
+    this.beams = [[-3.2, 0.16, 3.2], [0.4, -0.05, 4.2], [3.6, -0.2, 3.0]].map(([x, rz, wdt]) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(wdt, 16), basic(beamT, { opacity: 0, blending: THREE.AdditiveBlending, color: new THREE.Color(1, 0.8, 0.55) }));
+      m.geometry.translate(0, -8, 0);                 // hang from the top
+      m.position.set(x, 7.5, -7); m.rotation.z = rz; m.renderOrder = -15; m.userData.rz = rz;
+      this.scene.add(m); return m;
+    });
+    // out-of-focus lights far behind the wall, drifting
+    const bokT = bokehTex();
+    this.bokeh = Array.from({ length: 14 }, (_, i) => {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: bokT, transparent: true, opacity: 0, depthWrite: false,
+        blending: THREE.AdditiveBlending, toneMapped: false, color: new THREE.Color(0.9, 0.65, 0.4) }));
+      const sz = 0.8 + R() * 1.8; m.scale.set(sz, sz, 1);
+      m.userData = { x: (R() - 0.5) * 22, y: (R() - 0.5) * 11, z: -11 + R() * 3, ph: R() * 6.28, sp: 0.04 + R() * 0.06, a: 0.05 + R() * 0.08, hue: R() };
+      m.renderOrder = -16; this.scene.add(m); return m;
+    });
+    // a soft shadow under every card, so the wall has depth
+    const shT = shadowTex(), shGeo = new THREE.PlaneGeometry(CARD_W * 1.25, CARD_H * 1.4);
+    for (const c of this.cards) {
+      c.shadow = new THREE.Mesh(shGeo, basic(shT, { opacity: 0 }));
+      c.shadow.renderOrder = -2; this.scene.add(c.shadow);
+    }
+    // a hairline rule under the split-flap title, drawn out from the centre
+    this.rule = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 0.018), basic(null, { opacity: 0, color: new THREE.Color(0.78, 0.62, 0.39) }));
+    this.rule.position.set(0, 0.47, 0.2); this.scene.add(this.rule);
+    // crop marks and kickers, fixed to the lens like a printed page's frame
+    this.frame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), basic(frameTex(), { opacity: 0, depthTest: false, color: new THREE.Color(0.78, 0.62, 0.39) }));
+    this.frame.renderOrder = 800; this.frame.frustumCulled = false; this.camera.add(this.frame);
 
     this.cine = new Cine(this.ctx.audio, 'skit2', { wet: 0.34 });
   }
@@ -444,6 +521,40 @@ export default class Skit2 extends Section {
       c.flash.material.opacity = fk > 0 && fk < 1 ? (1 - fk) * 0.9 : 0;
       c.flash.material.color.setRGB(2.4, 1.0, 2.0);
     });
+
+    // GRAPHIC LAYERS: beams, bokeh, card shadows, hairline, frame. Warm in the past, magenta and gold after the click.
+    const warm = smooth(invLerp(0.0, 1.2, et));
+    this.beams.forEach((b, i) => {
+      b.rotation.z = b.userData.rz + Math.sin(t * 0.17 + i * 1.7) * 0.05;
+      b.material.opacity = warm * (0.13 + 0.03 * Math.sin(t * 0.6 + i)) * (1 + winS * 0.25);
+      const pink = i === 1 ? [1.0, 0.75, 0.45] : [1.0, 0.35, 0.75];
+      b.material.color.setRGB(lerp(1, pink[0], winS), lerp(0.8, pink[1], winS), lerp(0.55, pink[2], winS));
+    });
+    this.bokeh.forEach((b) => {
+      const u = b.userData;
+      b.position.set(u.x + Math.sin(t * u.sp + u.ph) * 1.2, u.y + Math.cos(t * u.sp * 0.8 + u.ph) * 0.6, u.z);
+      b.material.opacity = warm * u.a * (0.8 + 0.2 * Math.sin(t * 0.9 + u.ph)) * (1 + winS * 0.6);
+      const hot = u.hue < 0.5 ? [1.0, 0.3, 0.7] : [1.0, 0.72, 0.3];
+      b.material.color.setRGB(lerp(0.9, hot[0], winS), lerp(0.65, hot[1], winS), lerp(0.4, hot[2], winS));
+    });
+    this.cards.forEach((c) => {
+      const p = c.grp.position, lift = p.z - c.z;          // lifts during the flip: shadow drops and softens
+      c.shadow.position.set(p.x + 0.14 + lift * 0.18, p.y - 0.2 - lift * 0.25, p.z - 0.35);
+      c.shadow.rotation.z = c.grp.rotation.z;
+      const turn = Math.abs(Math.cos(c.grp.rotation.y - c.ry));
+      c.shadow.scale.set(c.grp.scale.x * Math.max(0.12, turn) * (1 + lift * 0.15), c.grp.scale.y * (1 + lift * 0.15), 1);
+      c.shadow.material.opacity = c.front.material.opacity * 0.6 * (1 - lift * 0.4);
+    });
+    {
+      const k = ease.silk(clamp((et - 1.3) / 0.9));
+      this.rule.scale.x = Math.max(0.001, k);
+      this.rule.material.opacity = k * 0.85;
+      this.rule.material.color.setRGB(lerp(0.78, 1.0, winS), lerp(0.62, 0.4, winS), lerp(0.39, 0.75, winS));
+      const cam = this.camera, D = 3.95, h = 2 * D * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+      this.frame.position.set(0, 0, -D); this.frame.scale.set(h * cam.aspect, h, 1);
+      this.frame.material.opacity = smooth(invLerp(1.4, 2.2, et)) * 0.55;
+      this.frame.material.color.setRGB(lerp(0.78, 1.0, winS), lerp(0.62, 0.5, winS), lerp(0.39, 0.8, winS));
+    }
 
     // the sweeping light: warm over the old cards, fades once they have all turned
     this.sheen.position.x = Math.sin(t * 0.45) * 4.2;
