@@ -147,8 +147,10 @@ export default class Prayer extends Section {
           float r = length(dq);
           float t = uTime;
           // billowing, low-frequency edge (position-based noise: no seams)
-          float edgeN = (fbm(dq * 2.4 + vec2(t * .04, -t * .03)) - .5) * (.18 + .5 * min(uHoleR, 1.35))
-                      + (vnoise(dq * 9. - t * .2) - .5) * .035;
+          // sampled around a circle (angle, not x/y), so the opening is round and billowing, never boxy
+          vec2 ring = r > 1e-4 ? dq / r : vec2(1., 0.);
+          float edgeN = (fbm(ring * 1.7 + vec2(t * .04, -t * .03)) - .5) * (.1 + .26 * min(uHoleR, 1.35))
+                      + (vnoise(ring * 5. - t * .2) - .5) * .025;
           float re = r + edgeN;
           float hr = uHoleR - .14;
           // clouds roll outward away from the opening, and we push in through them
@@ -165,8 +167,8 @@ export default class Prayer extends Section {
           cl += GOLD * rim * (.5 + 1.8 * (1. - smoothstep(0., .5, lum)));
           cl += mix(AMBER, GOLD, .5) * uPreGlow * exp(-r * 3.2) * (.35 + .65 * (1. - smoothstep(0., .4, lum)));
           // the first light through the opening is warm and bright, not empty space
-          behind += mix(AMBER, HOT, exp(-r * 9.)) * exp(-r * 5.) * uBack * (1. - sm(uHoleR * 1.4)) * 1.6;
-          float m = smoothstep(hr - .02, hr + .16, re) * uCloudOn;
+          behind += mix(GOLD, HOT, exp(-r * 7.)) * exp(-r * 8.) * uBack * (1. - sm(uHoleR * 1.4)) * 1.6;
+          float m = smoothstep(hr - .06, hr + .2, re) * uCloudOn;
           cl += GOLD * (1. - smoothstep(hr, hr + .16, re)) * uBack * .6 * uRimK;
           return mix(behind, cl, m);
         }
@@ -180,7 +182,8 @@ export default class Prayer extends Section {
             float r = length(q) / uGlowR;
             float prof = exp(-r * r * 2.6) * (1. - smoothstep(.55, 1., r) * .35);
             prof = max(prof - .0015, 0.);
-            col = mix(col * (1. - sm(uGather)), DAWN * prof, smoothstep(.15, 1., uGather));
+            // the scene (and the hard sun disc on the horizon) goes first, so only the one soft glow is left
+            col = mix(col * (1. - sm(uGather * 2.2)), DAWN * prof, smoothstep(.15, 1., uGather));
           }
           gl_FragColor = vec4(col * uFade, 1.);
         }
