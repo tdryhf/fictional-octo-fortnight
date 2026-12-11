@@ -6,9 +6,10 @@
 // mic, front and centre. A caption names each (DRUMS above the kit, the rest on the floor in front). The play deck sits bottom-right.
 //
 // Steps: 0  the stage builds itself (above), the play deck appears once everything has landed
-//        1  THE DROP: the track starts (if it is not already playing), the spots take on each
-//           instrument's colour, sweep beams fire from behind the LED wall, the wall runs the
-//           spectrum, and the gear plays along: the kick drum's port and rings thump on every kick,
+//        1  THE DROP: the track starts (if it is not already playing), the spots settle into two
+//           colours (warm bronze and pale blue) with the drum kit as the hero, soft sweep beams fire
+//           from behind the LED wall, the wall runs a two-colour spectrum at half brightness, and
+//           the gear plays along: the kick drum's port and rings thump on every kick,
 //           cymbals swing, strings shimmer, speaker cones pump, the mic grille glows with the vocal.
 //           With no file the visuals run on a simulated groove so rehearsals still look right.
 // Entry: the previous slide's last frame bursts outward as shards (the same seam as the dance).
@@ -49,7 +50,7 @@ void main(){
   float gx = mix(uX0, uX1, vUv.x);
   vec3 fill = mix(uBot, uTop, smoothstep(0.0, 1.0, g));
   float sd = (gx * 0.85 + g * 0.25 - uSheen) * 6.0; float sheen = exp(-sd * sd);
-  vec3 col = fill * s.r * (0.82 + 0.5 * sheen) + uLineCol * s.g * (uLine + 0.7 * uBeat);
+  vec3 col = fill * s.r * (0.72 + 0.12 * sheen) + uLineCol * s.g * (0.7 * uLine + 0.2 * uBeat);   // under the bloom threshold: crisp
   gl_FragColor = vec4(col, a);
 }`;
 
@@ -86,8 +87,8 @@ void main(){
   float lit = step(y, b * 0.62) * uDrop;
   vec3 ember = vec3(0.9, 0.22, 0.12) * (0.05 + 0.05 * sin(uT * 0.7 + x * 9.0 + y * 4.0)) * (1.0 - smoothstep(0.0, 0.8, y));
   float tw = step(0.985, h(c + floor(uT * 3.0))) * 0.25;
-  vec3 hot = mix(vec3(1.0, 0.3, 0.15), pal(x * 0.5 + y * 0.3 + uHue), 0.45);
-  vec3 col = (ember + hot * lit * (0.35 + 0.4 * y) + vec3(1.0, 0.6, 0.4) * tw * 0.12) * dot_ * uOn;
+  vec3 hot = mix(vec3(0.91, 0.77, 0.54), vec3(0.62, 0.85, 1.0), smoothstep(0.15, 0.85, y + 0.15 * sin(uHue * 6.2831 + x * 3.0)));
+  vec3 col = (ember + hot * lit * (0.17 + 0.2 * y) + vec3(1.0, 0.6, 0.4) * tw * 0.12) * dot_ * uOn;
   col *= (1.0 - smoothstep(0.7, 1.0, vUv.y)) * smoothstep(0.0, 0.05, vUv.y);
   gl_FragColor = vec4(col * uLight, 1.0);
 }`;
@@ -124,12 +125,12 @@ void main(){ float d = length(gl_PointCoord - 0.5); float a = 1.0 - smoothstep(0
 
 // the gear: where it stands, its spot, its caption and when it rises (seconds after the title)
 const RIG = [
-  { key: 'drums',  label: 'Drums',  at: 0.0,  pos: [0, 0.7, -4.6],   rotY: 0,     spot: '#ffe6cc', drop: '#ff4a2e', r: 2.8, aim: 1.6 },
-  { key: 'guitar', label: 'Guitar', at: 0.45, pos: [-5.6, 0, -0.4],  rotY: 0.42,  spot: '#e6f4ff', drop: '#36d6ff', r: 1.6, aim: 1.4 },
-  { key: 'bass',   label: 'Bass',   at: 0.9,  pos: [5.6, 0, -0.4],   rotY: -0.42, spot: '#f6e6ff', drop: '#c45cff', r: 1.6, aim: 1.6 },
-  { key: 'ampL',   label: null,     at: 1.3,  pos: [-4.4, 0, -4.2],  rotY: 0.18,  spot: '#ffd9b8', drop: '#ff7a3c', r: 1.3, aim: 1.6 },
-  { key: 'ampR',   label: null,     at: 1.3,  pos: [4.4, 0, -4.2],   rotY: -0.18, spot: '#ffd9b8', drop: '#ff7a3c', r: 1.3, aim: 1.6 },
-  { key: 'vocals', label: 'Vocals', at: 1.75, pos: [0, 0, 1.4],      rotY: 0,     spot: '#fff2d6', drop: '#ffc63a', r: 1.4, aim: 1.4 },
+  { key: 'drums',  label: 'Drums',  at: 0.0,  pos: [0, 0.7, -4.6],   rotY: 0,     spot: '#ffe6cc', drop: '#e9c48a', r: 2.8, aim: 1.6 },
+  { key: 'guitar', label: 'Guitar', at: 0.45, pos: [-5.6, 0, -0.4],  rotY: 0.42,  spot: '#e6f4ff', drop: '#9fd8ff', r: 1.6, aim: 1.4 },
+  { key: 'bass',   label: 'Bass',   at: 0.9,  pos: [5.6, 0, -0.4],   rotY: -0.42, spot: '#f6e6ff', drop: '#9fd8ff', r: 1.6, aim: 1.6 },
+  { key: 'ampL',   label: null,     at: 1.3,  pos: [-4.4, 0, -4.2],  rotY: 0.18,  spot: '#ffd9b8', drop: '#e9c48a', r: 1.3, aim: 1.6 },
+  { key: 'ampR',   label: null,     at: 1.3,  pos: [4.4, 0, -4.2],   rotY: -0.18, spot: '#ffd9b8', drop: '#e9c48a', r: 1.3, aim: 1.6 },
+  { key: 'vocals', label: 'Vocals', at: 1.75, pos: [0, 0, 1.4],      rotY: 0,     spot: '#fff2d6', drop: '#e9c48a', r: 1.4, aim: 1.4 },
 ];
 const RISE = 1.15, SPOT_LEAD = 0.18;
 
@@ -356,7 +357,7 @@ export default class Band extends Section {
     // the grade comes in as the shards clear
     if (this.post.toneMap < 1 && t < 1.3) { const k = smooth(t / 1.3); this.post.toneMap = k; this.post.vignette = POST.vignette * k; this.post.grain = POST.grain * k; }
     else if (this.post.toneMap < 1) Object.assign(this.post, POST);
-    this.post.bloom = POST.bloom + 0.18 * this.kick * live + 0.2 * this.punch;
+    this.post.bloom = POST.bloom + 0.06 * this.kick * live + 0.1 * this.punch;
 
     // ---- house: wall and floor lip come up softly under the title ----
     const house = smooth((t - this.t0) / 1.8) * L;
@@ -397,7 +398,8 @@ export default class Band extends Section {
       // spot colour: warm white for the reveal, the instrument's own colour after the drop
       const bu = r.beamU;
       bu.uCol.value.copy(r.spotCol).lerp(r.dropCol, live * 0.8);
-      bu.uI.value = spot * L * (0.26 + 0.12 * live + 0.22 * this.kick * live);
+      const hero = r.key === 'drums' ? 1 : 1 - 0.4 * live;   // after the drop the kit is the hero, the rest step back
+      bu.uI.value = spot * L * (0.26 + 0.12 * live + 0.22 * this.kick * live) * hero;
       // light on the instrument itself
       const K = r.kit;
       K.U.uSpot.value = spot * L * (0.9 + 0.3 * this.kick * live);
@@ -424,8 +426,8 @@ export default class Band extends Section {
     this.sweeps.forEach((s, i) => {
       const sw = Math.sin(t * 0.9 + s.ph) * 0.55;
       s.m.rotation.set(-0.55 - Math.sin(t * 0.6 + s.ph) * 0.18, 0, sw + (i - (N_SWEEP - 1) / 2) * 0.06);
-      s.u.uI.value = live * L * (0.12 + 0.2 * this.kick * ((i + this.beatSeen) % 2));
-      s.u.uCol.value.setHSL((0.02 + 0.08 * Math.sin(t * 0.3 + i) + (i % 3) * 0.28 + this.hue) % 1, 0.9, 0.55);
+      s.u.uI.value = live * L * (0.07 + 0.1 * this.kick * ((i + this.beatSeen) % 2));
+      s.u.uCol.value.set(i % 2 ? '#9fd8ff' : '#e9c48a');
     });
 
     // ---- DOM: kicker over the title, captions under the gear ----
@@ -461,7 +463,7 @@ export default class Band extends Section {
     const D = this.deck, k = this.kick * live;
     // drums
     const dk = this.byKey.drums.kit;
-    dk.pulse('kick', 1 + 2.2 * k);
+    dk.pulse('kick', 1 + 1.4 * k);
     dk.pulse('skin', 0.25 * live * (D.mid + 0.6 * k));
     dk.pulse('hoop', 0.9 + 0.8 * k);
     dk.kick.scale.setScalar(1 + 0.025 * k);
