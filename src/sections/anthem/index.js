@@ -106,14 +106,14 @@ export default class Anthem extends Section {
     this.fromMat.uniforms.uMix.value = this.hasFrom ? 1 : 0;
     this.rCall.set(false, true); this.rTitle.set(false, true);
     this._wordsDue = -1;
-    this.entry = 0; this.wordsAt = 5.2;
+    this.entry = 0; this.wordsAt = 1.5;   // the call comes early, so the hall stands as the flag forms
     this.setStep(0, false);
   }
 
   setStep(i, instant = false) {
     this.step = i;
     if (instant) { this.entry = 99; this.fromQuad.visible = false; this._wordsDue = i; }
-    // the words wait until the flag is still, unless the presenter has already clicked on
+    // the words come in at 1.5 s (sooner if the presenter has already clicked on)
     if (!instant && i > 0 && this.entry < this.wordsAt) this.wordsAt = Math.min(this.wordsAt, this.entry + 0.6);
     if (instant || this.entry > this.wordsAt) { this.rCall.set(i === 0, instant); this.rTitle.set(i === 1, instant); }
   }

@@ -70,9 +70,9 @@ void main(){
   // the words stay clear: a lantern in front of them fades while it crosses their box
   if (uFlip > 0.0 && vDist < uBoxZ) {
     vec4 cp = projectionMatrix * mv; vec2 nd = cp.xy / max(cp.w, 1e-4);
-    float inb = smoothstep(uBox.x - 0.08, uBox.x, nd.x) * smoothstep(uBox.z + 0.08, uBox.z, nd.x)
-              * smoothstep(uBox.y - 0.1, uBox.y, nd.y) * smoothstep(uBox.w + 0.1, uBox.w, nd.y);
-    vA *= 1.0 - 0.92 * inb * (1.0 - uGather);
+    float inb = smoothstep(uBox.x - 0.14, uBox.x - 0.02, nd.x) * smoothstep(uBox.z + 0.14, uBox.z + 0.02, nd.x)
+              * smoothstep(uBox.y - 0.16, uBox.y - 0.03, nd.y) * smoothstep(uBox.w + 0.16, uBox.w + 0.03, nd.y);
+    vA *= 1.0 - inb * (1.0 - uGather);
   }
   // keep far lanterns at least ~1.6 px, so the far sky is full of points rather than nothing
   float minW = 1.6 * (-mv.z) * 2.0 * 0.364 / (1080.0 * uPx) * 2.2;
